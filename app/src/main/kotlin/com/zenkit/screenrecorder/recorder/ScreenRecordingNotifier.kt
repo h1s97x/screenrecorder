@@ -1,0 +1,147 @@
+package com.zenkit.screenrecorder.recorder
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.zenkit.screenrecorder.MainActivity
+import com.zenkit.screenrecorder.R
+import com.zenkit.screenrecorder.data.AndroidMediaStoreVideoSaver
+import com.zenkit.screenrecorder.domain.recording.RecordingFormatter
+
+/** 录屏进行中的常驻通知（含「停止并保存」）与保存完成后的可分享通知。 */
+object ScreenRecordingNotifier {
+    const val CHANNEL_ONGOING = "screen_recording"
+    const val CHANNEL_RESULT = "recording_result"
+    const val ONGOING_ID = 2001
+    const val RESULT_ID = 2002
+
+    fun ensureChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CHANNEL_ONGOING) == null) {
+            val channel = NotificationChannel(
+                CHANNEL_ONGOING,
+                context.getString(R.string.recording_channel_name),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = context.getString(R.string.recording_channel_description)
+                setShowBadge(false)
+                enableVibration(false)
+                setSound(null, null)
+            }
+            manager.createNotificationChannel(channel)
+        }
+        if (manager.getNotificationChannel(CHANNEL_RESULT) == null) {
+            val channel = NotificationChannel(
+                CHANNEL_RESULT,
+                context.getString(R.string.notification_result_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = context.getString(R.string.notification_result_channel_description)
+            }
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    fun buildOngoing(context: Context, elapsedMs: Long): Notification {
+        ensureChannels(context)
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stopIntent = PendingIntent.getService(
+            context,
+            1,
+            Intent(context, ScreenRecordingService::class.java).setAction(ScreenRecordingService.ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(context, CHANNEL_ONGOING)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.notification_recording))
+            .setContentText(
+                context.getString(R.string.notification_recording_text, RecordingFormatter.formatDuration(elapsedMs)),
+            )
+            .setContentIntent(contentIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(0, context.getString(R.string.notification_action_stop), stopIntent)
+            .build()
+    }
+
+    fun updateOngoing(context: Context, elapsedMs: Long) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        runCatching { manager.notify(ONGOING_ID, buildOngoing(context, elapsedMs)) }
+    }
+
+    fun showSaved(context: Context, saved: SavedRecording) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        ensureChannels(context)
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            2,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = NotificationCompat.Builder(context, CHANNEL_RESULT)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.notification_saved_title))
+            .setContentText(
+                context.getString(
+                    R.string.notification_saved_text,
+                    saved.fileName,
+                    RecordingFormatter.formatDuration(saved.durationMs),
+                ),
+            )
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setShowWhen(false)
+        buildSharePendingIntent(context, saved)?.let { shareIntent ->
+            builder.addAction(0, context.getString(R.string.action_share), shareIntent)
+        }
+        runCatching { manager.notify(RESULT_ID, builder.build()) }
+    }
+
+    private fun buildSharePendingIntent(context: Context, saved: SavedRecording): PendingIntent? {
+        return runCatching {
+            val uri = Uri.parse(saved.uri)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = AndroidMediaStoreVideoSaver.MIME_TYPE
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, saved.fileName)
+                clipData = ClipData.newUri(context.contentResolver, saved.fileName, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(send, context.getString(R.string.share_title)).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            PendingIntent.getActivity(
+                context,
+                RESULT_ID,
+                chooser,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }.getOrNull()
+    }
+}

@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">录屏</string>
+
+    <!-- 主界面 -->
+    <string name="home_title">录屏</string>
+    <string name="home_local_tag">纯本地</string>
+    <string name="status_idle">准备就绪</string>
+    <string name="status_countdown">倒计时</string>
+    <string name="status_recording">正在录屏</string>
+    <string name="status_saving">正在保存</string>
+    <string name="hint_idle">点击下方按钮开始录屏，先弹出系统投屏授权，再 3 秒倒计时</string>
+    <string name="hint_countdown">即将开始录屏，请切换到要录制的画面</string>
+    <string name="hint_recording">正在录屏，切到后台或熄屏也会继续</string>
+    <string name="hint_saving">正在保存视频到相册，请稍候</string>
+    <string name="format_tag">MP4 · H.264</string>
+    <string name="action_start">开始录屏</string>
+    <string name="action_stop">停止并保存</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_share">分享</string>
+    <string name="action_share_saved">分享录屏</string>
+    <string name="action_allow_notification">开启通知</string>
+    <string name="action_allow_microphone">允许麦克风</string>
+    <string name="action_allow_storage">允许存储</string>
+    <string name="action_open_settings">前往系统设置</string>
+    <string name="action_got_it">知道了</string>
+
+    <!-- 倒计时 -->
+    <string name="countdown_title">准备录屏</string>
+    <string name="countdown_seconds">%1$d</string>
+    <string name="countdown_cancel">取消倒计时</string>
+
+    <!-- 参数档位 -->
+    <string name="settings_title">录制参数</string>
+    <string name="settings_locked_hint">录制过程中不可修改参数</string>
+    <string name="settings_resolution">分辨率</string>
+    <string name="settings_frame_rate">帧率</string>
+    <string name="settings_bitrate">码率</string>
+    <string name="settings_audio">声音来源</string>
+    <string name="resolution_native">原始</string>
+    <string name="resolution_1080p">1080P</string>
+    <string name="resolution_720p">720P</string>
+    <string name="resolution_480p">480P</string>
+    <string name="frame_rate_value">%1$d 帧</string>
+    <string name="bitrate_low">省空间</string>
+    <string name="bitrate_standard">标准</string>
+    <string name="bitrate_high">高清</string>
+    <string name="bitrate_value">%1$s</string>
+    <string name="audio_system">系统内录</string>
+    <string name="audio_microphone">麦克风</string>
+    <string name="audio_none">静音</string>
+    <string name="audio_system_unsupported">需 Android 10 及以上</string>
+    <string name="settings_estimate">预计 1 分钟约 %1$s · 当前输出 %2$d×%3$d</string>
+    <string name="settings_estimate_video_only">预计 1 分钟约 %1$s · 当前输出 %2$d×%3$d · 无声音</string>
+
+    <!-- 权限与授权引导 -->
+    <string name="guide_title">权限与投屏授权</string>
+    <string name="guide_projection_title">投屏授权</string>
+    <string name="guide_projection_body">点击「开始录屏」后，系统会弹出投屏授权窗口。请选择「整个屏幕」，在弹窗中点击「立即开始」即可录制屏幕上的全部内容。每次开始录屏都需要授权一次。</string>
+    <string name="guide_notification_title">通知权限（Android 13+）</string>
+    <string name="guide_notification_body">用于在通知栏显示录屏状态和「停止」按钮，以及保存后的分享通知。</string>
+    <string name="guide_microphone_title">麦克风权限</string>
+    <string name="guide_microphone_body">当前声音来源包含麦克风或系统内录，需要授予麦克风权限才能采集声音。</string>
+    <string name="guide_storage_title">存储权限（Android 9 及以下）</string>
+    <string name="guide_storage_body">用于把录屏保存到公共「Movies/ScreenRecorder」目录。</string>
+    <string name="guide_permanently_denied">权限已被永久拒绝，请到系统设置中开启后再试。</string>
+    <string name="guide_all_good">权限已就绪，开始录屏时只需确认系统投屏授权。</string>
+    <string name="guide_audio_off_hint">当前声音来源为「静音」，无需麦克风权限。</string>
+
+    <!-- 已保存 -->
+    <string name="saved_title">录屏已保存</string>
+    <string name="saved_location">已保存到相册 Movies/ScreenRecorder</string>
+    <string name="saved_meta">%1$s · %2$s · %3$s</string>
+    <string name="saved_name">%1$s</string>
+
+    <!-- 提示与错误 -->
+    <string name="snackbar_permission_missing">请先完成下方标出的权限申请后再开始录屏</string>
+    <string name="error_start_failed">无法启动录屏，请检查权限或重试</string>
+    <string name="error_too_short">录制时间太短（不足 1 秒），未保存</string>
+    <string name="error_save_failed">保存录屏失败，请重试</string>
+    <string name="snackbar_share_failed">没有可用的分享应用</string>
+    <string name="snackbar_saved">已保存：%1$s</string>
+    <string name="snackbar_countdown_cancelled">已取消录屏</string>
+
+    <!-- 通知栏 -->
+    <string name="recording_channel_name">录屏状态</string>
+    <string name="recording_channel_description">录屏进行中的常驻通知</string>
+    <string name="notification_result_channel_name">录屏结果</string>
+    <string name="notification_result_channel_description">录屏保存完成后的分享通知</string>
+    <string name="notification_recording">正在录屏</string>
+    <string name="notification_recording_text">已录制 %1$s · 点击返回录屏</string>
+    <string name="notification_action_stop">停止并保存</string>
+    <string name="notification_saved_title">录屏已保存</string>
+    <string name="notification_saved_text">%1$s · %2$s · 已保存到相册</string>
+    <string name="share_title">分享录屏</string>
+
+    <!-- 保存位置（供代码/文档引用，不直接展示） -->
+    <string name="save_folder_name">ScreenRecorder</string>
+</resources>
