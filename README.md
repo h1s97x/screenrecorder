@@ -144,8 +144,16 @@ GRADLE_USER_HOME=F:/gradle ./gradlew :app:assembleDebug -PzenkitCommonPath=F:/co
 ## 验证结果
 
 - JVM 单元测试：**33 项全部通过**（`VideoSizeCalculatorTest` 7、`RecordingConfigResolverTest` 7、`RecordingSettingsCodecTest` 5、`RecordingFormatterTest` 5、`RecordingNamingTest` 5、`CountdownTest` 4）。
-- 构建：`:app:assembleDebug` 成功，产物 `app/build/outputs/apk/debug/app-debug.apk`（10,691,098 字节）。
-- 模拟器（`emulator-5554`，Android 16 / API 36）：待补充 / 见下方更新。
+- 构建：`:app:assembleDebug` 成功，产物 `app/build/outputs/apk/debug/app-debug.apk`（10,691,268 字节，约 10.2 MB）。
+- 模拟器实测（`emulator-5554`，Android 16 / API 36，1080×2400）：
+  - 安装、冷启动；浅色与深色模式首页截图检查（深色由系统 `cmd uimode night yes` 切换后重启应用，卡片、色板、主色正常，测试后已还原）。
+  - 用 `adb` 授予通知与麦克风权限后启动，无阻塞权限引导；系统投屏授权弹窗（Android 16 英文弹窗，选择 Share entire screen → Share screen）正常呼起。
+  - 3 秒倒计时遮罩（「准备录屏」、环形进度、大数字、取消按钮）截图确认。
+  - 录制中：前台服务带 `mediaProjection` 类型运行；常驻通知与状态栏计时同步跳动；应用内红色「正在录屏」态、主按钮变为「停止并保存」、四组档位置灰锁定、引导卡片隐藏。
+  - 停止保存两条路径均点通：通知栏「停止并保存」动作（61.6 秒录制）与应用内「停止并保存」按钮（修复后 11.8 秒录制）。
+  - 保存结果：文件落在 `/sdcard/Movies/ScreenRecorder/录屏_yyyyMMdd_HHmmss.mp4`；MediaStore 记录 `relative_path=Movies/ScreenRecorder/`、`width=1080`、`height=2400`、修复后 `duration=11762` ms；保存通知带「分享」动作；应用内「录屏已保存」卡片显示文件名、时长、大小、时间与「分享录屏 / 知道了」，底部 Snackbar 提示已保存。
+  - MP4 结构自检（逐 box 解析）：时间戳修复后 mvhd 11.76 秒、视频轨 mdhd 11.76 秒（38 帧）；系统内录音轨 5.21 秒（244 帧），短于视频轨，见 `TODO.md`。
+- 未实测项见 `TODO.md`「未验证」（麦克风声源实际录制、分享面板点击后的跳转、权限永久拒绝路径、旋转与长时录制、真机与 Android 10 以下）。
 
 ## 已知限制与未完成项
 

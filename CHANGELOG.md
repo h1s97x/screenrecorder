@@ -21,3 +21,8 @@ The format is based on Keep a Changelog.
 - 设置持久化：`SharedPrefsRecordingSettings`（`screen_recorder_prefs`）保存分辨率、帧率、码率、声音来源与投屏引导关闭状态。
 - 单元测试：领域层 6 个测试类共 33 项，全部通过。
 - 中文文档：`README.md`、`CHANGELOG.md`、`TODO.md` 与 `LICENSE`（Apache License 2.0）。
+
+### Fixed
+
+- 录屏 MP4 时长异常：`VirtualDisplay` 首帧时间戳为系统开机时长，此前直接写入 `MediaMuxer` 导致容器时长与 `MediaStore` 时长变成数小时；`AndroidScreenRecorder` 现为视频轨、音频轨各记首帧 PTS 为基准归零并在 `cleanup()` 重置。模拟器实测 11.8 秒录制在容器与 `MediaStore` 中均为 11.76 秒 / 11762 ms，保存卡片显示 `00:11 · 771.2 KB`。
+- 修复后重新通过 33 项单元测试与 `:app:assembleDebug`，并在模拟器（Android 16 / API 36）完成「授权 → 倒计时 → 录制 → 停止保存 → 已保存卡片」与深色模式实测。
