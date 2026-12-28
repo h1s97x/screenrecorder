@@ -65,6 +65,8 @@ class AndroidScreenRecorder(
     private var videoTrackIndex = -1
     private var audioTrackIndex = -1
     private var muxerStarted = false
+    private var videoPtsBaseUs = -1L
+    private var audioPtsBaseUs = -1L
     private val pendingSamples = ArrayDeque<PendingSample>()
 
     private data class PendingSample(
@@ -412,11 +414,28 @@ class AndroidScreenRecorder(
     }
 
     private fun enqueueSampleLocked(video: Boolean, bytes: ByteArray, ptsUs: Long, flags: Int) {
+        // VirtualDisplay 送来的首帧时间戳可能是开机时长而非 0，直接写入会让 MP4 头部时长变成几小时；
+        // 每条轨以各自首帧为基准归零，保证从 0 秒开始。
+        val normalizedPtsUs = if (video) {
+            if (videoPtsBaseUs < 0L) {
+                videoPtsBaseUs = ptsUs
+                0L
+            } else {
+                (ptsUs - videoPtsBaseUs).coerceAtLeast(0L)
+            }
+        } else {
+            if (audioPtsBaseUs < 0L) {
+                audioPtsBaseUs = ptsUs
+                0L
+            } else {
+                (ptsUs - audioPtsBaseUs).coerceAtLeast(0L)
+            }
+        }
         if (muxerStarted) {
             val mux = muxer ?: return
-            writeSampleLocked(mux, video, bytes, ptsUs, flags)
+            writeSampleLocked(mux, video, bytes, normalizedPtsUs, flags)
         } else if (pendingSamples.size < MAX_PENDING_SAMPLES) {
-            pendingSamples.addLast(PendingSample(video, bytes, ptsUs, flags))
+            pendingSamples.addLast(PendingSample(video, bytes, normalizedPtsUs, flags))
         }
     }
 
@@ -461,6 +480,8 @@ class AndroidScreenRecorder(
             audioFormat = null
             videoTrackIndex = -1
             audioTrackIndex = -1
+            videoPtsBaseUs = -1L
+            audioPtsBaseUs = -1L
             pendingSamples.clear()
         }
         projection = null
