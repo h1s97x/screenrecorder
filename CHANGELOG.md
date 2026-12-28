@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to ZenKit ScreenRecorder will be documented in this file.
+
+The format is based on Keep a Changelog.
+
+## [Unreleased]
+
+## 0.1.0 — MVP 全中文录屏机
+
+### Added
+
+- Android 原生单模块工程骨架：Kotlin 2.4.21 + Jetpack Compose + Material 3，AGP 9.4.1（内置 Kotlin）/ Gradle 9.8.2，包名 `com.zenkit.screenrecorder`，`minSdk 26` / `targetSdk 36` / `compileSdk 37`；接入共享库 `zenkit-common`；不声明 `INTERNET` 权限。
+- 纯 Kotlin 领域层 `domain/recording`：`RecordingPresets`（分辨率 原始 / 1080P / 720P / 480P、帧率 24 / 30 / 60、码率 4 / 8 / 16 Mbps、声音来源 系统内录 / 麦克风 / 静音；`VideoSizeCalculator` 按短边等比缩放、不放大、偶数对齐；`AudioModePolicy` 按 SDK 版本降级；`RecordingConfigResolver` 解析最终录制参数）、`RecordingSettings`（模型 + Codec + Repository 接口）、`RecordingFormatter`（时长 / 大小 / 码率 / 每分钟预估 / 中文日期）、`RecordingNaming`（`录屏_yyyyMMdd_HHmmss.mp4` 与同名去重）、`Countdown`（3 秒倒计时进度与剩余秒数）。
+- 录屏引擎 `AndroidScreenRecorder`：`MediaProjection` + `VirtualDisplay` + `MediaCodec`（H.264 Surface 输入，VBR，1 秒关键帧）+ `AudioRecord`（Android 10+ `AudioPlaybackCapture` 系统内录 48kHz 立体声；或麦克风 48kHz 单声道）+ `MediaCodec` AAC-LC 128kbps + 共享 `MediaMuxer` 合流 MP4；音频失败自动降级为仅视频。
+- 前台服务 `ScreenRecordingService`：`foregroundServiceType="mediaProjection|microphone"`，Android 14+ 先 `startForeground` 再 `getMediaProjection` 并注册回调；常驻通知（渠道 `screen_recording`）显示已录时长并提供「停止并保存」动作，点击通知返回应用；录制期间持有 `PARTIAL_WAKE_LOCK`（最长 6 小时）；`ScreenRecorderController`（`StateFlow`）同步服务与界面状态。
+- 保存与分享：临时文件写 `cacheDir`；停止后经 `AndroidMediaStoreVideoSaver` 保存到相册 `Movies/ScreenRecorder/`（Android 10+ MediaStore `IS_PENDING` 写入并按同名追加 ` (2)` 去重；Android 9 及以下直接写公共目录 + `MediaScanner` + `FileProvider`）；不足 1 秒不保存；保存完成通知（渠道 `recording_result`）带系统分享面板入口；应用内「录屏已保存」卡片显示文件名、时长、大小、时间并提供分享。
+- 中文界面：标题 + 「纯本地」标签；主视觉卡片（状态胶囊、格式标签、等宽计时、提示、圆形主操作按钮、参数摘要）；录制参数卡片（四组档位胶囊、录制中锁定、预估大小）；权限与投屏授权引导卡片（投屏授权可「知道了」关闭，麦克风 / 通知 / 存储按需展示，永久拒绝跳系统设置，从设置返回自动刷新）；已保存卡片；Snackbar 中文提示（权限缺失、已取消、已保存、分享失败、启动失败 / 保存失败 / 录制过短）。
+- 视觉与动效：浅色 / 深色 tonal 色板（蓝色主色 `#3D6BFF`、录制红色 `#E5484D` / `#FF6B6F`）、大圆角卡片、页面渐变背景、Canvas 手绘图标；页面入场淡入上移、按钮按压缩放、录制中按钮脉冲光晕与胶囊呼吸圆点、计时与描边颜色过渡、已保存卡片展开收起、倒计时遮罩与数字弹跳动画、触感反馈。
+- 占位图标：简洁矢量 Adaptive Icon（`drawable/ic_launcher_foreground.xml` + `mipmap-anydpi-v26/ic_launcher(.xml/_round.xml)` + 浅色 / 深色背景色）与单色通知小图标 `drawable/ic_notification.xml`；`zenkit-app-icons-v2` 暂无 `screenrecorder`，待正式图标到位后替换。
+- 设置持久化：`SharedPrefsRecordingSettings`（`screen_recorder_prefs`）保存分辨率、帧率、码率、声音来源与投屏引导关闭状态。
+- 单元测试：领域层 6 个测试类共 33 项，全部通过。
+- 中文文档：`README.md`、`CHANGELOG.md`、`TODO.md` 与 `LICENSE`（Apache License 2.0）。
