@@ -6,6 +6,10 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+
+- 启动图标接入 `zenkit-app-icons-v2` 的 `screenrecorder` 正式资产（朱砂橙 #D95534，显示器边框 + 录制圆点 + 底座）：432×432 自适应前景 / 背景 PNG、五档密度 `ic_launcher.png` / `ic_launcher_round.png` 兜底与 `mipmap-anydpi-v26` 配置，移除原矢量前景与背景色；图标包未提供 monochrome 层，未接入 API 33+ 主题图标。
+
 ## 0.1.0 — MVP 全中文录屏机
 
 ### Added

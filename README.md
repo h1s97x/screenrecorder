@@ -2,7 +2,7 @@
 
 面向国内使用习惯的 Android 原生录屏应用，全简体中文界面，纯本地运行、不联网（**不声明 `INTERNET` 权限**），无账号、无云同步、无广告、无统计，是对标 OPPO ColorOS 17 系统录屏的国产化替代，也是 ZenKit 中文化工具套件的一员。
 
-> 当前状态：**0.1.0**（MVP；debug APK 可产出；33 项 JVM 单元测试全部通过；启动图标为占位图标，见「图标」一节；模拟器验证范围见「验证结果」一节）。
+> 当前状态：**0.1.0**（MVP；debug APK 可产出；33 项 JVM 单元测试全部通过；启动图标已接入 ZenKit v2 图标包，见「图标」一节；模拟器验证范围见「验证结果」一节）。
 
 ## 功能（MVP）
 
@@ -86,7 +86,7 @@ app/src/main/kotlin/com/zenkit/screenrecorder/
                      档位胶囊 / 引导行 / 按压回弹 / 脉冲相位 / 触感）、AppIcons（Canvas 手绘图标）、Permissions（运行时权限
                      状态与请求）、RecordingSharer（系统分享）、theme/ScreenRecorderTheme（浅色 / 深色色板、字体、圆角、渐变）
   MainActivity.kt / ScreenRecorderApplication.kt / AppContainer.kt
-app/src/main/res/    strings.xml（全部中文文案）、主题（浅色 / 深色）、占位启动图标、通知小图标、FileProvider 路径
+app/src/main/res/    strings.xml（全部中文文案）、主题（浅色 / 深色）、启动图标（ZenKit v2 自适应图标与五档密度兜底）、通知小图标、FileProvider 路径
 app/src/test/kotlin/com/zenkit/screenrecorder/domain/recording/
                      VideoSizeCalculatorTest、RecordingConfigResolverTest、RecordingSettingsCodecTest、
                      RecordingFormatterTest、RecordingNamingTest、CountdownTest
@@ -137,14 +137,12 @@ GRADLE_USER_HOME=F:/gradle ./gradlew :app:assembleDebug -PzenkitCommonPath=F:/co
 
 ## 图标
 
-现有 ZenKit 统一图标包（`zenkit-app-icons-v2`）**没有 `screenrecorder`**，因此当前使用**简洁占位图标**：`drawable/ic_launcher_foreground.xml` 为矢量前景（圆形底 + 录像机造型的白色图形），`values/colors.xml` / `values-night/colors.xml` 提供浅色 / 深色背景色，`mipmap-anydpi-v26/ic_launcher.xml` 与 `ic_launcher_round.xml` 组成 Adaptive Icon；通知栏小图标为单色矢量 `drawable/ic_notification.xml`。
-
-正式图标到位后，按 ZenKit 其他应用的做法替换 `mipmap-*` 下的 PNG 图层与传统 `ic_launcher.png` 即可，布局与 Manifest 无需改动。
+启动图标已接入 ZenKit v2 图标包 `screenrecorder`（朱砂橙 #D95534，显示器边框 + 录制圆点 + 底座）：`mipmap-xxxhdpi/ic_launcher_foreground.png` 与 `ic_launcher_background.png` 为 432×432 自适应前景 / 背景层，`mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/` 提供 48–192px 传统 `ic_launcher.png` / `ic_launcher_round.png` 兜底，`mipmap-anydpi-v26/ic_launcher.xml` 与 `ic_launcher_round.xml` 引用 `@mipmap/ic_launcher_background` 与 `@mipmap/ic_launcher_foreground`，`AndroidManifest.xml` 使用 `android:icon="@mipmap/ic_launcher"` 与 `android:roundIcon="@mipmap/ic_launcher_round"`。图标包未提供 monochrome 单色层，未接入 API 33+ 主题图标；通知栏小图标仍为单色矢量 `drawable/ic_notification.xml`。
 
 ## 验证结果
 
 - JVM 单元测试：**33 项全部通过**（`VideoSizeCalculatorTest` 7、`RecordingConfigResolverTest` 7、`RecordingSettingsCodecTest` 5、`RecordingFormatterTest` 5、`RecordingNamingTest` 5、`CountdownTest` 4）。
-- 构建：`:app:assembleDebug` 成功，产物 `app/build/outputs/apk/debug/app-debug.apk`（10,691,268 字节，约 10.2 MB）。
+- 构建：`:app:assembleDebug` 成功，产物 `app/build/outputs/apk/debug/app-debug.apk`（11,196,783 字节，约 10.7 MB）。
 - 模拟器实测（`emulator-5554`，Android 16 / API 36，1080×2400）：
   - 安装、冷启动；浅色与深色模式首页截图检查（深色由系统 `cmd uimode night yes` 切换后重启应用，卡片、色板、主色正常，测试后已还原）。
   - 用 `adb` 授予通知与麦克风权限后启动，无阻塞权限引导；系统投屏授权弹窗（Android 16 英文弹窗，选择 Share entire screen → Share screen）正常呼起。
@@ -157,7 +155,7 @@ GRADLE_USER_HOME=F:/gradle ./gradlew :app:assembleDebug -PzenkitCommonPath=F:/co
 
 ## 已知限制与未完成项
 
-见 [`TODO.md`](TODO.md)；其中包含降级项（占位图标、Android 9 及以下无系统内录等）与未在真机 / 模拟器完整验收的说明。
+见 [`TODO.md`](TODO.md)；其中包含降级项（Android 9 及以下无系统内录等）与未在真机 / 模拟器完整验收的说明。
 
 ## 相关文档
 
