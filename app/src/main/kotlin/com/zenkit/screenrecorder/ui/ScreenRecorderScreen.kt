@@ -1,0 +1,909 @@
+package com.zenkit.screenrecorder.ui
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.SystemClock
+import android.view.WindowManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.zenkit.screenrecorder.R
+import com.zenkit.screenrecorder.domain.recording.AudioModePolicy
+import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
+import com.zenkit.screenrecorder.domain.recording.BitratePreset
+import com.zenkit.screenrecorder.domain.recording.Countdown
+import com.zenkit.screenrecorder.domain.recording.FrameRatePreset
+import com.zenkit.screenrecorder.domain.recording.RecordingConfig
+import com.zenkit.screenrecorder.domain.recording.RecordingConfigResolver
+import com.zenkit.screenrecorder.domain.recording.RecordingFormatter
+import com.zenkit.screenrecorder.domain.recording.RecordingSettings
+import com.zenkit.screenrecorder.domain.recording.ResolutionPreset
+import com.zenkit.screenrecorder.recorder.RecorderViewModel
+import com.zenkit.screenrecorder.recorder.RecordingError
+import com.zenkit.screenrecorder.recorder.RecordingStatus
+import com.zenkit.screenrecorder.recorder.SavedRecording
+import com.zenkit.screenrecorder.recorder.ScreenRecordingService
+import com.zenkit.screenrecorder.ui.theme.RecorderCardShape
+import com.zenkit.screenrecorder.ui.theme.RecorderHeroShape
+import com.zenkit.screenrecorder.ui.theme.RecorderLargeShape
+import com.zenkit.screenrecorder.ui.theme.tonalPageBrush
+import java.time.ZoneId
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private data class ScreenInfo(val width: Int, val height: Int, val densityDpi: Int)
+
+/** 系统投屏授权结果 + 点击「开始录屏」那一刻解析好的录制参数。 */
+private class ProjectionGrant(
+    val resultCode: Int,
+    val data: Intent,
+    val config: RecordingConfig,
+)
+
+private enum class HeroStatus { IDLE, COUNTDOWN, RECORDING, SAVING }
+
+@Composable
+fun ScreenRecorderRoute(viewModel: RecorderViewModel, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val state by viewModel.state.collectAsState()
+    val settings by viewModel.settings.collectAsState()
+    val permissions = rememberRecorderPermissions()
+    val haptics = rememberRecorderHaptics()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val sdkInt = Build.VERSION.SDK_INT
+    val configuration = LocalConfiguration.current
+    val screenInfo = remember(configuration) { currentScreenInfo(context) }
+    val config = remember(settings, screenInfo, sdkInt) {
+        RecordingConfigResolver.resolve(
+            settings = settings,
+            screenWidth = screenInfo.width,
+            screenHeight = screenInfo.height,
+            densityDpi = screenInfo.densityDpi,
+            sdkInt = sdkInt,
+        )
+    }
+    val audioNeedsPermission = AudioModePolicy.needsAudioPermission(settings.audioMode, sdkInt)
+    var pendingGrant by remember { mutableStateOf<ProjectionGrant?>(null) }
+
+    fun showMessage(text: String) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(text)
+        }
+    }
+
+    val projectionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            pendingGrant = ProjectionGrant(result.resultCode, data, config)
+        } else {
+            showMessage(context.getString(R.string.snackbar_countdown_cancelled))
+        }
+    }
+
+    LaunchedEffect(state.error) {
+        val error = state.error ?: return@LaunchedEffect
+        val message = when (error) {
+            RecordingError.START_FAILED -> R.string.error_start_failed
+            RecordingError.TOO_SHORT -> R.string.error_too_short
+            RecordingError.SAVE_FAILED -> R.string.error_save_failed
+        }
+        showMessage(context.getString(message))
+        viewModel.consumeError()
+    }
+
+    LaunchedEffect(state.saved) {
+        val saved = state.saved ?: return@LaunchedEffect
+        showMessage(context.getString(R.string.snackbar_saved, saved.fileName))
+    }
+
+    val onPrimaryClick: () -> Unit = primary@{
+        when {
+            state.status == RecordingStatus.RECORDING -> {
+                haptics.confirm()
+                ScreenRecordingService.stop(context.applicationContext)
+            }
+
+            state.status == RecordingStatus.SAVING || pendingGrant != null -> Unit
+
+            else -> {
+                val blocking = buildList {
+                    if (audioNeedsPermission && !permissions.microphoneGranted) {
+                        add(Manifest.permission.RECORD_AUDIO)
+                    }
+                    if (sdkInt < Build.VERSION_CODES.Q && !permissions.storageGranted) {
+                        add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    }
+                }
+                val askNotification = sdkInt >= Build.VERSION_CODES.TIRAMISU &&
+                    !permissions.notificationGranted &&
+                    !permissions.notificationPermanentlyDenied
+                if (blocking.isNotEmpty() || askNotification) {
+                    val toRequest = buildList {
+                        addAll(blocking)
+                        if (askNotification) add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    permissions.requestPermissions(toRequest)
+                    if (blocking.isNotEmpty()) {
+                        showMessage(context.getString(R.string.snackbar_permission_missing))
+                    }
+                    return@primary
+                }
+                haptics.tick()
+                val manager = context.getSystemService(MediaProjectionManager::class.java)
+                val intent = manager?.createScreenCaptureIntent()
+                if (intent == null) {
+                    showMessage(context.getString(R.string.error_start_failed))
+                } else {
+                    runCatching { projectionLauncher.launch(intent) }
+                        .onFailure { showMessage(context.getString(R.string.error_start_failed)) }
+                }
+            }
+        }
+    }
+
+    val heroStatus = when {
+        pendingGrant != null -> HeroStatus.COUNTDOWN
+        state.status == RecordingStatus.RECORDING -> HeroStatus.RECORDING
+        state.status == RecordingStatus.SAVING -> HeroStatus.SAVING
+        else -> HeroStatus.IDLE
+    }
+    val configEditable = heroStatus == HeroStatus.IDLE
+
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
+    val entrance by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "screenEntrance",
+    )
+    var lastSaved by remember { mutableStateOf<SavedRecording?>(null) }
+    LaunchedEffect(state.saved) { state.saved?.let { lastSaved = it } }
+
+    Box(modifier.fillMaxSize().background(tonalPageBrush())) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 20.dp)
+                .graphicsLayer {
+                    alpha = entrance
+                    translationY = (1f - entrance) * 28.dp.toPx()
+                },
+        ) {
+            Spacer(Modifier.height(12.dp))
+            HeaderBlock()
+            Spacer(Modifier.height(18.dp))
+            HeroCard(
+                status = heroStatus,
+                elapsedMs = state.elapsedMs,
+                configSummary = configSummary(config, settings.audioMode, sdkInt),
+                onPrimaryClick = onPrimaryClick,
+            )
+            AnimatedVisibility(
+                visible = state.saved != null,
+                enter = fadeIn(tween(260)) +
+                    slideInVertically(tween(320)) { it / 3 } +
+                    expandVertically(tween(320)),
+                exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
+            ) {
+                lastSaved?.let { saved ->
+                    Column {
+                        Spacer(Modifier.height(14.dp))
+                        SavedCard(
+                            saved = saved,
+                            onShare = {
+                                if (!RecordingSharer.share(context, saved)) {
+                                    showMessage(context.getString(R.string.snackbar_share_failed))
+                                }
+                            },
+                            onDismiss = viewModel::consumeSaved,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            SettingsCard(
+                settings = settings,
+                config = config,
+                enabled = configEditable,
+                sdkInt = sdkInt,
+                audioSystemSupported = AudioModePolicy.isSupported(AudioSourceMode.SYSTEM, sdkInt),
+                haptics = haptics,
+                onResolution = viewModel::setResolution,
+                onFrameRate = viewModel::setFrameRate,
+                onBitrate = viewModel::setBitrate,
+                onAudioMode = viewModel::setAudioMode,
+            )
+            Spacer(Modifier.height(14.dp))
+            GuideCard(
+                settings = settings,
+                permissions = permissions,
+                sdkInt = sdkInt,
+                audioNeedsPermission = audioNeedsPermission,
+                onDismissProjection = viewModel::dismissProjectionGuide,
+            )
+            Spacer(Modifier.height(28.dp))
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        )
+
+        val grant = pendingGrant
+        if (grant != null) {
+            CountdownHost(
+                grant = grant,
+                onComplete = {
+                    if (pendingGrant === grant) {
+                        pendingGrant = null
+                        ScreenRecordingService.start(context.applicationContext, grant.resultCode, grant.data, grant.config)
+                    }
+                },
+                onCancel = {
+                    if (pendingGrant === grant) {
+                        pendingGrant = null
+                        showMessage(context.getString(R.string.snackbar_countdown_cancelled))
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CountdownHost(
+    grant: ProjectionGrant,
+    onComplete: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val startMs = remember(grant) { SystemClock.elapsedRealtime() }
+    val countdown = remember(grant) { Countdown.start(startMs, Countdown.DEFAULT_DURATION_MS) }
+    var nowMs by remember(grant) { mutableLongStateOf(startMs) }
+    val currentOnComplete by rememberUpdatedState(onComplete)
+    LaunchedEffect(grant) {
+        while (true) {
+            val now = SystemClock.elapsedRealtime()
+            nowMs = now
+            if (countdown.isFinished(now)) break
+            delay(33L)
+        }
+        currentOnComplete()
+    }
+    CountdownOverlay(
+        remainingSeconds = countdown.remainingSeconds(nowMs),
+        progress = countdown.progress(nowMs),
+        onCancel = onCancel,
+    )
+}
+
+@Composable
+private fun HeaderBlock() {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = stringResource(R.string.home_title),
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        TagPill(text = stringResource(R.string.home_local_tag))
+    }
+}
+
+@Composable
+private fun HeroCard(
+    status: HeroStatus,
+    elapsedMs: Long,
+    configSummary: String,
+    onPrimaryClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val accent = recordingAccent()
+    val recording = status == HeroStatus.RECORDING
+    val pillColor = when (status) {
+        HeroStatus.IDLE -> scheme.onSurfaceVariant
+        HeroStatus.COUNTDOWN -> scheme.primary
+        HeroStatus.RECORDING -> accent
+        HeroStatus.SAVING -> scheme.primary
+    }
+    val pillText = when (status) {
+        HeroStatus.IDLE -> stringResource(R.string.status_idle)
+        HeroStatus.COUNTDOWN -> stringResource(R.string.status_countdown)
+        HeroStatus.RECORDING -> stringResource(R.string.status_recording)
+        HeroStatus.SAVING -> stringResource(R.string.status_saving)
+    }
+    val hint = when (status) {
+        HeroStatus.IDLE -> stringResource(R.string.hint_idle)
+        HeroStatus.COUNTDOWN -> stringResource(R.string.hint_countdown)
+        HeroStatus.RECORDING -> stringResource(R.string.hint_recording)
+        HeroStatus.SAVING -> stringResource(R.string.hint_saving)
+    }
+    val actionLabel = when (status) {
+        HeroStatus.RECORDING -> stringResource(R.string.action_stop)
+        HeroStatus.SAVING -> stringResource(R.string.status_saving)
+        else -> stringResource(R.string.action_start)
+    }
+    val timerColor by animateColorAsState(
+        targetValue = if (recording) accent else scheme.onSurface,
+        animationSpec = tween(280),
+        label = "heroTimerColor",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (recording) accent.copy(alpha = 0.45f) else scheme.outlineVariant.copy(alpha = 0.8f),
+        animationSpec = tween(280),
+        label = "heroBorderColor",
+    )
+
+    ZenCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RecorderHeroShape,
+        border = BorderStroke(if (recording) 1.5.dp else 1.dp, borderColor),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                AnimatedContent(
+                    targetState = pillText,
+                    transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) },
+                    label = "statusPillText",
+                ) { text ->
+                    StatusPill(
+                        text = text,
+                        color = pillColor,
+                        pulsing = status == HeroStatus.RECORDING || status == HeroStatus.COUNTDOWN,
+                    )
+                }
+                TagPill(text = stringResource(R.string.format_tag))
+            }
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = RecordingFormatter.formatDuration(elapsedMs),
+                fontSize = 62.sp,
+                fontWeight = FontWeight.Light,
+                color = timerColor,
+                style = TabularNumbers,
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(6.dp))
+            AnimatedContent(
+                targetState = hint,
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) },
+                label = "heroHint",
+            ) { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+            CircleActionButton(
+                icon = if (recording) AppIcon.STOP else AppIcon.RECORD,
+                contentDescription = actionLabel,
+                onClick = onPrimaryClick,
+                size = 80.dp,
+                iconSize = 32.dp,
+                containerColor = if (recording) accent else scheme.primary,
+                contentColor = if (recording) Color.White else scheme.onPrimary,
+                enabled = status != HeroStatus.SAVING,
+                halo = recording,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (recording) accent else scheme.primary,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = configSummary,
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SavedCard(
+    saved: SavedRecording,
+    onShare: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    ZenCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RecorderLargeShape,
+        color = scheme.surface,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = scheme.primaryContainer,
+                    contentColor = scheme.onPrimaryContainer,
+                ) {
+                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                        AppIconImage(AppIcon.CHECK, Modifier.size(20.dp), scheme.onPrimaryContainer)
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.saved_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = scheme.onSurface,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.saved_location),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = saved.fileName,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(
+                    R.string.saved_meta,
+                    RecordingFormatter.formatDuration(saved.durationMs),
+                    RecordingFormatter.formatSize(saved.sizeBytes),
+                    RecordingFormatter.formatDate(saved.savedAtMs, System.currentTimeMillis(), ZoneId.systemDefault()),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PrimaryActionButton(
+                    text = stringResource(R.string.action_share_saved),
+                    onClick = onShare,
+                    icon = AppIcon.SHARE,
+                    modifier = Modifier.weight(1f),
+                )
+                SecondaryActionButton(
+                    text = stringResource(R.string.action_got_it),
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    settings: RecordingSettings,
+    config: RecordingConfig,
+    enabled: Boolean,
+    sdkInt: Int,
+    audioSystemSupported: Boolean,
+    haptics: RecorderHaptics,
+    onResolution: (ResolutionPreset) -> Unit,
+    onFrameRate: (FrameRatePreset) -> Unit,
+    onBitrate: (BitratePreset) -> Unit,
+    onAudioMode: (AudioSourceMode) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    ZenCard(modifier = Modifier.fillMaxWidth(), shape = RecorderCardShape) {
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = scheme.onSurface,
+                )
+                if (!enabled) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppIconImage(AppIcon.LOCK, Modifier.size(14.dp), scheme.onSurfaceVariant)
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.settings_locked_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+
+            SectionLabel(stringResource(R.string.settings_resolution))
+            Spacer(Modifier.height(8.dp))
+            OptionRow(
+                options = ResolutionPreset.entries.map {
+                    ChipOption(it, resolutionLabel(it), null)
+                },
+                selected = settings.resolution,
+                enabled = enabled,
+                haptics = haptics,
+                onSelect = onResolution,
+            )
+
+            Spacer(Modifier.height(14.dp))
+            SectionLabel(stringResource(R.string.settings_frame_rate))
+            Spacer(Modifier.height(8.dp))
+            OptionRow(
+                options = FrameRatePreset.entries.map {
+                    ChipOption(it, stringResource(R.string.frame_rate_value, it.fps), null)
+                },
+                selected = settings.frameRate,
+                enabled = enabled,
+                haptics = haptics,
+                onSelect = onFrameRate,
+            )
+
+            Spacer(Modifier.height(14.dp))
+            SectionLabel(stringResource(R.string.settings_bitrate))
+            Spacer(Modifier.height(8.dp))
+            OptionRow(
+                options = BitratePreset.entries.map {
+                    ChipOption(it, bitrateLabel(it), RecordingFormatter.formatBitrate(it.bps))
+                },
+                selected = settings.bitrate,
+                enabled = enabled,
+                haptics = haptics,
+                onSelect = onBitrate,
+            )
+
+            Spacer(Modifier.height(14.dp))
+            SectionLabel(stringResource(R.string.settings_audio))
+            Spacer(Modifier.height(8.dp))
+            OptionRow(
+                options = AudioSourceMode.entries.map { mode ->
+                    ChipOption(
+                        value = mode,
+                        label = audioLabel(mode, sdkInt),
+                        sublabel = null,
+                        enabled = AudioModePolicy.isSupported(mode, sdkInt),
+                    )
+                },
+                selected = settings.audioMode,
+                enabled = enabled,
+                haptics = haptics,
+                onSelect = onAudioMode,
+            )
+            if (!audioSystemSupported) {
+                Spacer(Modifier.height(10.dp))
+                InfoBanner(text = stringResource(R.string.audio_system_unsupported))
+            }
+
+            Spacer(Modifier.height(14.dp))
+            val estimate = RecordingFormatter.estimateBytesPerMinute(config.bitrateBps, config.audioMode)
+            Text(
+                text = if (config.audioMode == AudioSourceMode.NONE) {
+                    stringResource(
+                        R.string.settings_estimate_video_only,
+                        RecordingFormatter.formatSize(estimate),
+                        config.width,
+                        config.height,
+                    )
+                } else {
+                    stringResource(
+                        R.string.settings_estimate,
+                        RecordingFormatter.formatSize(estimate),
+                        config.width,
+                        config.height,
+                    )
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GuideCard(
+    settings: RecordingSettings,
+    permissions: RecorderPermissions,
+    sdkInt: Int,
+    audioNeedsPermission: Boolean,
+    onDismissProjection: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    ZenCard(modifier = Modifier.fillMaxWidth(), shape = RecorderCardShape) {
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIconImage(AppIcon.INFO, Modifier.size(18.dp), scheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.guide_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = scheme.onSurface,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+
+            GuideRow(
+                icon = AppIcon.LOCK,
+                title = stringResource(R.string.guide_projection_title),
+                body = stringResource(R.string.guide_projection_body),
+                actionText = if (!settings.projectionGuideDismissed) stringResource(R.string.action_got_it) else null,
+                onAction = if (!settings.projectionGuideDismissed) onDismissProjection else null,
+            )
+
+            if (audioNeedsPermission && !permissions.microphoneGranted) {
+                GuideDivider()
+                if (permissions.microphonePermanentlyDenied) {
+                    GuideRow(
+                        icon = AppIcon.MIC,
+                        title = stringResource(R.string.guide_microphone_title),
+                        body = stringResource(R.string.guide_permanently_denied),
+                        actionText = stringResource(R.string.action_open_settings),
+                        onAction = permissions.openSettings,
+                    )
+                } else {
+                    GuideRow(
+                        icon = AppIcon.MIC,
+                        title = stringResource(R.string.guide_microphone_title),
+                        body = stringResource(R.string.guide_microphone_body),
+                        actionText = stringResource(R.string.action_allow_microphone),
+                        onAction = { permissions.requestPermissions(listOf(Manifest.permission.RECORD_AUDIO)) },
+                    )
+                }
+            }
+
+            if (sdkInt >= Build.VERSION_CODES.TIRAMISU && !permissions.notificationGranted) {
+                GuideDivider()
+                if (permissions.notificationPermanentlyDenied) {
+                    GuideRow(
+                        icon = AppIcon.BELL,
+                        title = stringResource(R.string.guide_notification_title),
+                        body = stringResource(R.string.guide_permanently_denied),
+                        actionText = stringResource(R.string.action_open_settings),
+                        onAction = permissions.openSettings,
+                    )
+                } else {
+                    GuideRow(
+                        icon = AppIcon.BELL,
+                        title = stringResource(R.string.guide_notification_title),
+                        body = stringResource(R.string.guide_notification_body),
+                        actionText = stringResource(R.string.action_allow_notification),
+                        onAction = { permissions.requestPermissions(listOf(Manifest.permission.POST_NOTIFICATIONS)) },
+                    )
+                }
+            }
+
+            if (sdkInt < Build.VERSION_CODES.Q && !permissions.storageGranted) {
+                GuideDivider()
+                if (permissions.storagePermanentlyDenied) {
+                    GuideRow(
+                        icon = AppIcon.LOCK,
+                        title = stringResource(R.string.guide_storage_title),
+                        body = stringResource(R.string.guide_permanently_denied),
+                        actionText = stringResource(R.string.action_open_settings),
+                        onAction = permissions.openSettings,
+                    )
+                } else {
+                    GuideRow(
+                        icon = AppIcon.LOCK,
+                        title = stringResource(R.string.guide_storage_title),
+                        body = stringResource(R.string.guide_storage_body),
+                        actionText = stringResource(R.string.action_allow_storage),
+                        onAction = { permissions.requestPermissions(listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)) },
+                    )
+                }
+            }
+
+            if (permissions.microphoneGranted || !audioNeedsPermission) {
+                val allGood = permissions.notificationGranted &&
+                    permissions.storageGranted &&
+                    (!audioNeedsPermission || permissions.microphoneGranted)
+                if (allGood) {
+                    GuideDivider()
+                    GuideRow(
+                        icon = AppIcon.CHECK,
+                        title = if (!audioNeedsPermission) {
+                            stringResource(R.string.guide_audio_off_hint)
+                        } else {
+                            stringResource(R.string.guide_all_good)
+                        },
+                        body = if (!audioNeedsPermission) {
+                            stringResource(R.string.guide_all_good)
+                        } else {
+                            stringResource(R.string.guide_projection_body)
+                        },
+                        actionText = null,
+                        onAction = null,
+                        done = true,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideDivider() {
+    Box(
+        Modifier
+            .padding(vertical = 12.dp)
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+    )
+}
+
+private data class ChipOption<T>(
+    val value: T,
+    val label: String,
+    val sublabel: String?,
+    val enabled: Boolean = true,
+)
+
+@Composable
+private fun <T> OptionRow(
+    options: List<ChipOption<T>>,
+    selected: T,
+    enabled: Boolean,
+    haptics: RecorderHaptics,
+    onSelect: (T) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { option ->
+            OptionChip(
+                label = option.label,
+                sublabel = option.sublabel,
+                selected = option.value == selected,
+                enabled = enabled && option.enabled,
+                onClick = {
+                    if (option.value != selected) haptics.tick()
+                    onSelect(option.value)
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun resolutionLabel(preset: ResolutionPreset): String = when (preset) {
+    ResolutionPreset.NATIVE -> stringResource(R.string.resolution_native)
+    ResolutionPreset.P1080 -> stringResource(R.string.resolution_1080p)
+    ResolutionPreset.P720 -> stringResource(R.string.resolution_720p)
+    ResolutionPreset.P480 -> stringResource(R.string.resolution_480p)
+}
+
+@Composable
+private fun bitrateLabel(preset: BitratePreset): String = when (preset) {
+    BitratePreset.LOW -> stringResource(R.string.bitrate_low)
+    BitratePreset.STANDARD -> stringResource(R.string.bitrate_standard)
+    BitratePreset.HIGH -> stringResource(R.string.bitrate_high)
+}
+
+@Composable
+private fun audioLabel(mode: AudioSourceMode, sdkInt: Int): String = when (mode) {
+    AudioSourceMode.SYSTEM -> stringResource(R.string.audio_system)
+    AudioSourceMode.MICROPHONE -> stringResource(R.string.audio_microphone)
+    AudioSourceMode.NONE -> stringResource(R.string.audio_none)
+}
+
+@Composable
+private fun configSummary(config: RecordingConfig, selectedAudio: AudioSourceMode, sdkInt: Int): String {
+    val audio = if (config.audioMode == AudioSourceMode.NONE && selectedAudio != AudioSourceMode.NONE) {
+        stringResource(R.string.audio_none)
+    } else {
+        audioLabel(config.audioMode, sdkInt)
+    }
+    return "${config.width}×${config.height} · ${stringResource(R.string.frame_rate_value, config.frameRate)} · " +
+        "${RecordingFormatter.formatBitrate(config.bitrateBps)} · $audio"
+}
+
+private fun currentScreenInfo(context: Context): ScreenInfo {
+    val densityDpi = context.resources.displayMetrics.densityDpi
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val wm = context.getSystemService(WindowManager::class.java)
+        val bounds = wm?.maximumWindowMetrics?.bounds
+        if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+            return ScreenInfo(bounds.width(), bounds.height(), densityDpi)
+        }
+    }
+    val metrics = context.resources.displayMetrics
+    return ScreenInfo(metrics.widthPixels, metrics.heightPixels, densityDpi)
+}
