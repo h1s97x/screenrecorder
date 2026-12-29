@@ -8,6 +8,8 @@ lifecycle = "2.10.0"
 coreKtx = "1.19.1"
 coroutines = "1.11.0"
 zenkitCommon = "v0.1.0"
+kover = "0.9.11"
+ktlint = "15.0.1"
 compileSdk = "37"
 targetSdk = "36"
 minSdk = "26"
@@ -41,3 +43,5 @@ lifecycle = ["lifecycle-runtime", "lifecycle-runtimeCompose", "lifecycle-viewMod
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint" }

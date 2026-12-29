@@ -16,8 +16,25 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
 enum class AppIcon {
-    RECORD, STOP, SHARE, CHECK, MIC, SPEAKER, MUTE, BELL, LOCK, INFO, CLOSE,
-    BACK, CHEVRON, PLAY, LIBRARY, WARNING, REFRESH, EDIT, DELETE,
+    RECORD,
+    STOP,
+    SHARE,
+    CHECK,
+    MIC,
+    SPEAKER,
+    MUTE,
+    BELL,
+    LOCK,
+    INFO,
+    CLOSE,
+    BACK,
+    CHEVRON,
+    PLAY,
+    LIBRARY,
+    WARNING,
+    REFRESH,
+    EDIT,
+    DELETE,
 }
 
 /** Canvas 手绘图标（24dp 网格），不引入 material-icons-extended。 */

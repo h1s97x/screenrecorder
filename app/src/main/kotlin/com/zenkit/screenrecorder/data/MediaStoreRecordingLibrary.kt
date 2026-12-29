@@ -16,10 +16,10 @@ import com.zenkit.screenrecorder.domain.recording.LibraryLoadResult
 import com.zenkit.screenrecorder.domain.recording.LibraryRecording
 import com.zenkit.screenrecorder.domain.recording.RecordingLibrary
 import com.zenkit.screenrecorder.domain.recording.RecordingNaming
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** 录屏库的删除能力：Android 11+ 删除相册条目需要先经系统弹窗确认。 */
 interface RecordingLibraryAdmin {

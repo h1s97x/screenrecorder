@@ -122,26 +122,24 @@ object ScreenRecordingNotifier {
         runCatching { manager.notify(RESULT_ID, builder.build()) }
     }
 
-    private fun buildSharePendingIntent(context: Context, saved: SavedRecording): PendingIntent? {
-        return runCatching {
-            val uri = Uri.parse(saved.uri)
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = AndroidMediaStoreVideoSaver.MIME_TYPE
-                putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, saved.fileName)
-                clipData = ClipData.newUri(context.contentResolver, saved.fileName, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            val chooser = Intent.createChooser(send, context.getString(R.string.share_title)).apply {
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            PendingIntent.getActivity(
-                context,
-                RESULT_ID,
-                chooser,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        }.getOrNull()
-    }
+    private fun buildSharePendingIntent(context: Context, saved: SavedRecording): PendingIntent? = runCatching {
+        val uri = Uri.parse(saved.uri)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = AndroidMediaStoreVideoSaver.MIME_TYPE
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, saved.fileName)
+            clipData = ClipData.newUri(context.contentResolver, saved.fileName, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(send, context.getString(R.string.share_title)).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        PendingIntent.getActivity(
+            context,
+            RESULT_ID,
+            chooser,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }.getOrNull()
 }
