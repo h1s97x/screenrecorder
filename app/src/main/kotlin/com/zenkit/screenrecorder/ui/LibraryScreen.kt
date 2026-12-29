@@ -109,6 +109,7 @@ fun LibraryScreen(
     var pendingConfirm by remember { mutableStateOf<List<LibraryRecording>?>(null) }
     var renameTarget by remember { mutableStateOf<LibraryRecording?>(null) }
     var renameInput by remember { mutableStateOf("") }
+    var playerTarget by remember { mutableStateOf<LibraryRecording?>(null) }
 
     // 列表刷新后丢弃已不存在的选中项；列表清空时退出管理模式
     LaunchedEffect(state.items) {
@@ -183,7 +184,7 @@ fun LibraryScreen(
                 else -> LibraryList(
                     state = state,
                     selection = selection,
-                    onPlay = onPlay,
+                    onPlay = { recording -> playerTarget = recording },
                     onShare = onShare,
                     onRename = { recording ->
                         renameInput = RecordingRename.displayName(recording.fileName)
@@ -208,6 +209,18 @@ fun LibraryScreen(
                 },
             )
         }
+    }
+
+    val playing = playerTarget
+    if (playing != null) {
+        RecordingPlayerDialog(
+            recording = playing,
+            onDismiss = { playerTarget = null },
+            onOpenExternal = {
+                playerTarget = null
+                onPlay(playing)
+            },
+        )
     }
 
     val confirmTargets = pendingConfirm

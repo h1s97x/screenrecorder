@@ -72,6 +72,12 @@
     <string name="shortcut_library_short">我的录屏</string>
     <string name="shortcut_library_long">打开我的录屏</string>
 
+    <!-- 应用内播放器 -->
+    <string name="player_close">关闭播放器</string>
+    <string name="player_error">无法播放此录屏</string>
+    <string name="player_open_external">用系统播放器打开</string>
+    <string name="action_close">关闭</string>
+
     <!-- 快捷设置磁贴 -->
     <string name="tile_label_start">开始录屏</string>
     <string name="tile_label_stop">停止录屏</string>
