@@ -8,6 +8,7 @@ The format is based on Keep a Changelog.
 
 ### Added
 
+- Android 14+ 部分屏幕（单个应用）录制：投屏授权改用 `MediaProjectionConfig.createConfigForUserChoice()`，系统授权弹窗可选择「整个屏幕」或「单个应用」；Android 13 及以下保持整屏录制，授权引导文案同步更新。
 - 桌面快捷方式与快捷设置磁贴：长按应用图标可直接选择「开始录屏」（打开应用并自动进入录屏流程）或「我的录屏」快捷方式；通知栏快捷设置中可添加「开始录屏」磁贴，录制中点击立即停止并保存，未录制时点击打开应用进入录屏流程，磁贴状态与标签随录制状态实时变化；新增 `AppLaunchAction` 统一解析外部启动动作，`MainActivity` 支持 `onNewIntent` 转发，单测新增 `AppLaunchActionTest` 3 项。
 - 倒计时时长可选：录制参数新增「倒计时」档位（3 秒 / 5 秒 / 10 秒，默认 3 秒），持久化到设置并在倒计时遮罩与录制启动前生效；「开始录屏」提示文案改为通用描述。
 - 「我的录屏」多选批量删除：新增管理模式（顶栏「管理」进入，卡片点击勾选、全选 / 取消全选、已选计数、底部「删除所选」按钮与二次确认弹窗）；Android 11+ 通过 `MediaStore.createDeleteRequest` 弹出系统删除确认后执行，Android 10 及以下与旧版目录文件直接删除并触发 `MediaScanner`；删除后自动刷新列表并提示删除数量 / 失败 / 已取消；领域层新增 `LibrarySelection` 与 `LibraryDeleteResult`，单测新增 `LibrarySelectionTest` 5 项。

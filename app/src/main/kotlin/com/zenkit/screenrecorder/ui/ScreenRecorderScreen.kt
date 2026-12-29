@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.SystemClock
@@ -244,7 +245,14 @@ fun ScreenRecorderRoute(
                 }
                 haptics.tick()
                 val manager = context.getSystemService(MediaProjectionManager::class.java)
-                val intent = manager?.createScreenCaptureIntent()
+                // Android 14+ 允许在系统授权弹窗里选择「整个屏幕」或「单个应用」
+                val intent = if (manager == null) {
+                    null
+                } else if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForUserChoice())
+                } else {
+                    manager.createScreenCaptureIntent()
+                }
                 if (intent == null) {
                     showMessage(context.getString(R.string.error_start_failed))
                 } else {

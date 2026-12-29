@@ -111,7 +111,7 @@
     <!-- 权限与授权引导 -->
     <string name="guide_title">权限与投屏授权</string>
     <string name="guide_projection_title">投屏授权</string>
-    <string name="guide_projection_body">点击「开始录屏」后，系统会弹出投屏授权窗口。请选择「整个屏幕」，在弹窗中点击「立即开始」即可录制屏幕上的全部内容。每次开始录屏都需要授权一次。</string>
+    <string name="guide_projection_body">点击「开始录屏」后，系统会弹出投屏授权窗口。请选择「整个屏幕」录制全部内容（Android 14 及以上还可选择「单个应用」），再在弹窗中点击「立即开始」。每次开始录屏都需要授权一次。</string>
     <string name="guide_notification_title">通知权限（Android 13+）</string>
     <string name="guide_notification_body">用于在通知栏显示录屏状态和「停止」按钮，以及保存后的分享通知。</string>
     <string name="guide_microphone_title">麦克风权限</string>
