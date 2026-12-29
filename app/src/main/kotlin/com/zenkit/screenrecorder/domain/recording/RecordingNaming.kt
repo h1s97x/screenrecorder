@@ -7,12 +7,13 @@ import java.util.Locale
 
 /** 录屏文件命名：`录屏_yyyyMMdd_HHmmss.mp4`，同名时追加 ` (2)`、` (3)`… */
 object RecordingNaming {
+    const val FILE_PREFIX = "录屏_"
     const val EXTENSION = ".mp4"
     private val NAME_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT)
 
     fun defaultName(timestampMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         val stamp = NAME_FORMAT.format(Instant.ofEpochMilli(timestampMillis).atZone(zone))
-        return "录屏_$stamp$EXTENSION"
+        return "$FILE_PREFIX$stamp$EXTENSION"
     }
 
     fun withSuffix(fileName: String, index: Int): String {
