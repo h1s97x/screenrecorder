@@ -1,10 +1,10 @@
 package com.zenkit.screenrecorder.ui
 
+import android.media.MediaPlayer
 import android.net.Uri
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,7 +22,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +58,14 @@ internal fun RecordingPlayerDialog(
 ) {
     val palette = recorderPalette
     var failed by remember(recording.id) { mutableStateOf(false) }
+    var speedIndex by remember(recording.id) { mutableIntStateOf(0) }
+    val speed = PLAYBACK_SPEEDS[speedIndex]
+    var playerRef by remember(recording.id) { mutableStateOf<MediaPlayer?>(null) }
+    // 倍速变化或播放器就绪后应用到 MediaPlayer（部分设备 / 状态不支持时忽略）
+    LaunchedEffect(speed, playerRef) {
+        val player = playerRef ?: return@LaunchedEffect
+        runCatching { player.playbackParams = player.playbackParams.setSpeed(speed) }
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -118,6 +128,7 @@ internal fun RecordingPlayerDialog(
                                 controller.setAnchorView(this)
                                 setMediaController(controller)
                                 setOnPreparedListener { player ->
+                                    playerRef = player
                                     player.isLooping = false
                                     start()
                                 }
@@ -128,7 +139,10 @@ internal fun RecordingPlayerDialog(
                                 setVideoURI(Uri.parse(recording.id))
                             }
                         },
-                        onRelease = { view -> view.stopPlayback() },
+                        onRelease = { view ->
+                            view.stopPlayback()
+                            playerRef = null
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
                     if (failed) {
@@ -142,9 +156,16 @@ internal fun RecordingPlayerDialog(
                 Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    TextButton(onClick = { speedIndex = (speedIndex + 1) % PLAYBACK_SPEEDS.size }) {
+                        Text(
+                            text = stringResource(R.string.player_speed, formatSpeed(speed)),
+                            color = palette.text,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
                     TextButton(onClick = onOpenExternal) {
                         Text(
                             text = stringResource(R.string.player_open_external),
@@ -163,3 +184,9 @@ internal fun RecordingPlayerDialog(
         }
     }
 }
+
+/** 播放弹窗支持的倍速档位：1x / 1.5x / 2x。 */
+private val PLAYBACK_SPEEDS = listOf(1f, 1.5f, 2f)
+
+private fun formatSpeed(speed: Float): String =
+    if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"

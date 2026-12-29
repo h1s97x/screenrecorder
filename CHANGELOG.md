@@ -8,6 +8,7 @@ The format is based on Keep a Changelog.
 
 ### Added
 
+- 应用内播放器倍速：播放弹窗新增倍速按钮，循环切换 1x / 1.5x / 2x，通过 `MediaPlayer.playbackParams` 实时变速（不支持的设备自动忽略）。
 - 「我的录屏」单条删除：卡片新增「删除」胶囊，点击弹出确认弹窗（显示文件名）并复用批量删除流程（Android 11+ 走系统确认，旧版本直接删除，删除后刷新列表并提示）；操作胶囊改用 `FlowRow` 在窄屏 / 多列网格下自动换行，新增 `AppIcon.DELETE` 垃圾桶图标。
 - 横屏 / 平板自适应布局：可用宽度 ≥ 600dp 时首页改为左右双栏（左栏录制主卡片与录屏库入口，右栏录制参数与使用引导）并限制内容区最大宽度；「我的录屏」改为 2 列（≥ 960dp 为 3 列）网格并限制最大宽度；应用内播放器弹窗限制最大宽度、高度不足时可滚动；新增 `AdaptiveLayout` 与 `AdaptiveLayoutTest` 3 项。
 - 桌面小组件：新增 `ScreenRecorderWidgetProvider` 与 2×2 小组件布局（浅 / 深色配色），显示当前录制状态并提供主按钮——空闲时点击打开应用进入录屏流程，录制中点击直接停止并保存；`ScreenRecorderApplication` 监听录制状态自动刷新桌面上的全部小组件。

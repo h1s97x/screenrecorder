@@ -81,6 +81,7 @@
     <string name="player_close">Close player</string>
     <string name="player_error">Unable to play this recording</string>
     <string name="player_open_external">Open with system player</string>
+    <string name="player_speed">Speed %1$s</string>
     <string name="action_close">Close</string>
 
     <!-- Home screen widget -->
