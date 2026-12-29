@@ -63,4 +63,53 @@ class LibrarySelectionTest {
         assertFalse(result.failed)
         assertEquals(LibraryDeleteResult(2, true), LibraryDeleteResult(deletedCount = 2, failed = true))
     }
+
+    @Test
+    fun exitAlwaysReturnsFreshDefaultSelection() {
+        val exited = LibrarySelection().enter().toggle("a").toggle("b").exit()
+        assertEquals(LibrarySelection(), exited)
+        assertEquals(LibrarySelection(), LibrarySelection().exit())
+    }
+
+    @Test
+    fun selectAllOnEmptyListClearsPreviousSelection() {
+        val selection = LibrarySelection().enter().toggle("a").selectAll(emptyList())
+        assertTrue(selection.active)
+        assertEquals(emptySet(), selection.selectedIds)
+    }
+
+    @Test
+    fun selectAllDeduplicatesIds() {
+        val selection = LibrarySelection().enter().selectAll(listOf("a", "a", "b", "b"))
+        assertEquals(setOf("a", "b"), selection.selectedIds)
+        assertEquals(2, selection.count)
+    }
+
+    @Test
+    fun doubleToggleReturnsToOriginalSelection() {
+        val original = LibrarySelection().enter().toggle("a")
+        assertEquals(original, original.toggle("b").toggle("b"))
+    }
+
+    @Test
+    fun enterAgainKeepsExistingSelection() {
+        val selection = LibrarySelection().enter().toggle("a").enter()
+        assertTrue(selection.active)
+        assertEquals(setOf("a"), selection.selectedIds)
+    }
+
+    @Test
+    fun clearSelectedOnEmptySelectionIsNoOp() {
+        val selection = LibrarySelection().enter()
+        assertEquals(emptySet(), selection.clearSelected().selectedIds)
+        assertEquals(selection, selection.clearSelected())
+    }
+
+    @Test
+    fun retainExistingKeepsInactiveFlagWhenNotManaging() {
+        val inactive = LibrarySelection(active = false, selectedIds = setOf("a", "b"))
+        val pruned = inactive.retainExisting(setOf("a"))
+        assertFalse(pruned.active)
+        assertEquals(setOf("a"), pruned.selectedIds)
+    }
 }

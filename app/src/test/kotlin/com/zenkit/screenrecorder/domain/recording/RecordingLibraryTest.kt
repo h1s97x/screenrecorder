@@ -139,4 +139,84 @@ class RecordingLibraryTest {
 
     private fun at(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
         ZonedDateTime.of(year, month, day, hour, minute, 0, 0, zone).toInstant().toEpochMilli()
+
+    @Test
+    fun singleRecordProducesSingleSection() {
+        val sections = RecordingLibraryGrouper.group(listOf(record("only", at(2026, 12, 28, 9, 0))), now, zone)
+        assertEquals(listOf("今天"), sections.map { it.title })
+        assertEquals(listOf("only"), sections.single().items.map { it.id })
+    }
+
+    @Test
+    fun unsortedInputStillGroupsDescendingByDay() {
+        val sections = RecordingLibraryGrouper.group(
+            listOf(
+                record("old", at(2025, 6, 1, 12, 0)),
+                record("today", at(2026, 12, 28, 9, 0)),
+                record("yesterday", at(2026, 12, 27, 12, 0)),
+                record("todayEarlier", at(2026, 12, 28, 7, 0)),
+            ),
+            now,
+            zone,
+        )
+        assertEquals(listOf("今天", "昨天", "2025年6月1日"), sections.map { it.title })
+        assertEquals(listOf("today", "todayEarlier"), sections[0].items.map { it.id })
+    }
+
+    @Test
+    fun inputListIsNotMutated() {
+        val input = listOf(record("early", at(2026, 12, 28, 8, 0)), record("late", at(2026, 12, 28, 9, 0)))
+        RecordingLibraryGrouper.group(input, now, zone)
+        assertEquals(listOf("early", "late"), input.map { it.id })
+    }
+
+    @Test
+    fun equalTimestampsKeepInputOrder() {
+        val same = at(2026, 12, 28, 9, 0)
+        val sections = RecordingLibraryGrouper.group(
+            listOf(record("first", same), record("second", same), record("third", same)),
+            now,
+            zone,
+        )
+        assertEquals(listOf("first", "second", "third"), sections.single().items.map { it.id })
+    }
+
+    @Test
+    fun yesterdayLabelWorksAcrossYearBoundary() {
+        val newYearNow = at(2026, 1, 1, 0, 10)
+        val sections = RecordingLibraryGrouper.group(
+            listOf(
+                record("lastYearEve", at(2025, 12, 31, 23, 59)),
+                record("older", at(2025, 12, 30, 12, 0)),
+            ),
+            newYearNow,
+            zone,
+        )
+        assertEquals(listOf("昨天", "2025年12月30日"), sections.map { it.title })
+    }
+
+    @Test
+    fun customDayLabelsAreUsed() {
+        val sections = RecordingLibraryGrouper.group(
+            listOf(record("today", at(2026, 12, 28, 9, 0)), record("yesterday", at(2026, 12, 27, 9, 0))),
+            now,
+            zone,
+            todayLabel = "今日",
+            yesterdayLabel = "昨日",
+        )
+        assertEquals(listOf("今日", "昨日"), sections.map { it.title })
+    }
+
+    @Test
+    fun loadResultAndRecordingDefaults() {
+        val defaultResult = LibraryLoadResult()
+        assertTrue(defaultResult.items.isEmpty())
+        assertEquals(null, defaultResult.error)
+        val failed = LibraryLoadResult(error = LibraryLoadError.QUERY_FAILED)
+        assertTrue(failed.items.isEmpty())
+        assertEquals(LibraryLoadError.QUERY_FAILED, failed.error)
+        val minimal = LibraryRecording(id = "id", fileName = "a.mp4", sizeBytes = 0, durationMs = 0, savedAtMs = 0)
+        assertEquals(0, minimal.width)
+        assertEquals(0, minimal.height)
+    }
 }

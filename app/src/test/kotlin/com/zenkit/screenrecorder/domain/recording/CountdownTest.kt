@@ -62,4 +62,52 @@ class CountdownTest {
         assertFailsWith<IllegalArgumentException> { Countdown.start(0L, 0L) }
         assertFailsWith<IllegalArgumentException> { Countdown.start(0L, -100L) }
     }
+
+    @Test
+    fun fractionalMillisecondsRoundRemainingSecondsUp() {
+        val countdown = Countdown.start(0L)
+        assertEquals(0L, countdown.elapsedMs(0L))
+        assertEquals(3, countdown.remainingSeconds(1L))
+        assertEquals(2_999L, countdown.remainingMs(1L))
+        assertEquals(1, countdown.remainingSeconds(2_001L))
+        assertEquals(1, countdown.remainingSeconds(2_999L))
+        assertEquals(0.5f, countdown.progress(1_500L), 0.0001f)
+        assertFalse(countdown.isFinished(2_999L))
+        assertTrue(countdown.isFinished(3_000L))
+    }
+
+    @Test
+    fun tenSecondCountdownMidpointAndEnd() {
+        val countdown = Countdown.start(500L, durationMs = 10_000L)
+        assertEquals(10_000L, countdown.durationMs)
+        assertEquals(10, countdown.remainingSeconds(500L))
+        assertEquals(0f, countdown.progress(500L))
+        assertEquals(5_000L, countdown.remainingMs(5_500L))
+        assertEquals(5, countdown.remainingSeconds(5_500L))
+        assertEquals(0.5f, countdown.progress(5_500L), 0.0001f)
+        assertEquals(1, countdown.remainingSeconds(10_499L))
+        assertEquals(0, countdown.remainingSeconds(10_500L))
+        assertEquals(1f, countdown.progress(10_500L))
+        assertTrue(countdown.isFinished(10_500L))
+    }
+
+    @Test
+    fun timeBeforeStartClampsToFullDuration() {
+        val countdown = Countdown.start(10_000L)
+        assertEquals(0L, countdown.elapsedMs(0L))
+        assertEquals(3_000L, countdown.remainingMs(0L))
+        assertEquals(0f, countdown.progress(0L))
+        assertEquals(3, countdown.remainingSeconds(0L))
+        assertFalse(countdown.isFinished(0L))
+    }
+
+    @Test
+    fun durationMatchesPresetMilliseconds() {
+        assertEquals(3_000L, Countdown.DEFAULT_DURATION_MS)
+        assertEquals(3_000L, CountdownPreset.THREE.durationMs)
+        assertEquals(5_000L, CountdownPreset.FIVE.durationMs)
+        assertEquals(10_000L, CountdownPreset.TEN.durationMs)
+        assertEquals(CountdownPreset.THREE.durationMs, Countdown.start(0L).durationMs)
+        assertEquals(CountdownPreset.TEN.durationMs, Countdown.start(0L, CountdownPreset.TEN.durationMs).durationMs)
+    }
 }

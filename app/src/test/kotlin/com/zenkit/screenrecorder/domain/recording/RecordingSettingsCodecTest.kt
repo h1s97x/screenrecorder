@@ -79,4 +79,88 @@ class RecordingSettingsCodecTest {
         assertEquals(true, RecordingSettingsCodec.decode { storedTrue[it] }.projectionGuideDismissed)
         assertEquals(false, RecordingSettingsCodec.decode { storedUpper[it] }.projectionGuideDismissed)
     }
+
+    @Test
+    fun encodeUsesStableKeysAndValues() {
+        assertEquals(
+            mapOf(
+                "resolution" to "1080p",
+                "frame_rate" to "30",
+                "bitrate" to "standard",
+                "audio_mode" to "system",
+                "countdown_seconds" to "3",
+                "projection_guide_dismissed" to "false",
+            ),
+            RecordingSettingsCodec.encode(RecordingSettings()),
+        )
+        assertEquals(
+            mapOf(
+                "resolution" to "native",
+                "frame_rate" to "60",
+                "bitrate" to "high",
+                "audio_mode" to "none",
+                "countdown_seconds" to "10",
+                "projection_guide_dismissed" to "true",
+            ),
+            RecordingSettingsCodec.encode(
+                RecordingSettings(
+                    resolution = ResolutionPreset.NATIVE,
+                    frameRate = FrameRatePreset.F60,
+                    bitrate = BitratePreset.HIGH,
+                    audioMode = AudioSourceMode.NONE,
+                    countdown = CountdownPreset.TEN,
+                    projectionGuideDismissed = true,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun emptyStringsFallBackToDefaults() {
+        assertEquals(RecordingSettings(), RecordingSettingsCodec.decode { "" })
+    }
+
+    @Test
+    fun eachPresetRoundTripsThroughCodec() {
+        ResolutionPreset.entries.forEach { preset ->
+            val stored = RecordingSettingsCodec.encode(RecordingSettings(resolution = preset))
+            assertEquals(preset, RecordingSettingsCodec.decode { stored[it] }.resolution)
+        }
+        FrameRatePreset.entries.forEach { preset ->
+            val stored = RecordingSettingsCodec.encode(RecordingSettings(frameRate = preset))
+            assertEquals(preset, RecordingSettingsCodec.decode { stored[it] }.frameRate)
+        }
+        BitratePreset.entries.forEach { preset ->
+            val stored = RecordingSettingsCodec.encode(RecordingSettings(bitrate = preset))
+            assertEquals(preset, RecordingSettingsCodec.decode { stored[it] }.bitrate)
+        }
+        AudioSourceMode.entries.forEach { preset ->
+            val stored = RecordingSettingsCodec.encode(RecordingSettings(audioMode = preset))
+            assertEquals(preset, RecordingSettingsCodec.decode { stored[it] }.audioMode)
+        }
+        CountdownPreset.entries.forEach { preset ->
+            val stored = RecordingSettingsCodec.encode(RecordingSettings(countdown = preset))
+            assertEquals(preset, RecordingSettingsCodec.decode { stored[it] }.countdown)
+        }
+    }
+
+    @Test
+    fun decodeOnlyReadsKnownKeys() {
+        val asked = mutableSetOf<String>()
+        RecordingSettingsCodec.decode { key ->
+            asked += key
+            null
+        }
+        assertEquals(
+            setOf(
+                RecordingSettingsCodec.KEY_RESOLUTION,
+                RecordingSettingsCodec.KEY_FRAME_RATE,
+                RecordingSettingsCodec.KEY_BITRATE,
+                RecordingSettingsCodec.KEY_AUDIO_MODE,
+                RecordingSettingsCodec.KEY_COUNTDOWN,
+                RecordingSettingsCodec.KEY_PROJECTION_GUIDE_DISMISSED,
+            ),
+            asked,
+        )
+    }
 }

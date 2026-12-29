@@ -53,4 +53,43 @@ class RecordingRenameTest {
         assertEquals("自定义", RecordingRename.displayName("自定义.MP4"))
         assertEquals("noext", RecordingRename.displayName("noext"))
     }
+
+    @Test
+    fun otherControlCharactersAreRejected() {
+        listOf("a\tb", "a\rb", "a\u0000b", "a\u0001b", "a\u001Fb", "a\u007Fb").forEach { input ->
+            assertEquals(RenameValidation.INVALID_CHARACTERS, RecordingRename.validate(input), "input=$input")
+        }
+    }
+
+    @Test
+    fun trimmedLengthIsWhatCounts() {
+        val limit = RecordingRename.MAX_BASE_LENGTH
+        assertEquals(RenameValidation.OK, RecordingRename.validate("  " + "a".repeat(limit) + "  "))
+        assertEquals(RenameValidation.TOO_LONG, RecordingRename.validate("  " + "a".repeat(limit + 1) + "  "))
+        assertEquals(RenameValidation.OK, RecordingRename.validate("😀".repeat(30)))
+        assertEquals(RenameValidation.TOO_LONG, RecordingRename.validate("😀".repeat(31)))
+    }
+
+    @Test
+    fun repeatedExtensionKeepsInnerSuffix() {
+        assertEquals("a.mp4", RecordingRename.displayName("a.mp4.mp4"))
+        assertEquals("a.mp4.mp4", RecordingRename.fileNameFor("a.mp4.mp4"))
+        assertEquals(RenameValidation.OK, RecordingRename.validate("a.mp4.mp4"))
+    }
+
+    @Test
+    fun extensionCasingAndPaddingAreNormalized() {
+        assertEquals("a.mp4", RecordingRename.fileNameFor("  a.MP4  "))
+        assertEquals("a.b.mp4", RecordingRename.fileNameFor("a.b"))
+        assertEquals("", RecordingRename.displayName(".mp4"))
+        assertEquals("", RecordingRename.displayName(""))
+        assertEquals("a.mp4.bak", RecordingRename.displayName("a.mp4.bak"))
+    }
+
+    @Test
+    fun whitespaceOnlyOrBlankExtensionIsEmpty() {
+        assertEquals(RenameValidation.EMPTY, RecordingRename.validate("\t\n"))
+        assertEquals(RenameValidation.EMPTY, RecordingRename.validate("   .mp4   "))
+        assertEquals(RenameValidation.EMPTY, RecordingRename.validate(".MP4"))
+    }
 }
