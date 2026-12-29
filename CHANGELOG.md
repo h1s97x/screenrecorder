@@ -23,7 +23,7 @@ The format is based on Keep a Changelog.
 ### Fixed
 
 - 文件大小四舍五入到 `1024.0 KB` / `1024.0 MB` 时未进位（如 1 MB 差 1 字节显示为 `1024.0 KB`）；现在自动升一级显示为 `1.0 MB`。
-- 录屏库读取 / 删除 / 重命名被新的刷新取消时，`runCatching` 会把协程取消当成普通异常，可能把过期错误写回列表或误触发失败回调；现在通过 `runLibraryTask` 重新抛出 `CancellationException`（新增 `LibraryTaskTest` 5 项）。
+- 录屏库读取 / 删除 / 重命名被新的刷新取消时，`runCatching` 会把协程取消当成普通异常，可能把过期错误写回列表或误触发失败回调；现在通过 `runLibraryTask` 重新抛出 `CancellationException`（新增 `LibraryTaskTest` 4 项）。
 - 音频初始化中途失败（编码器配置 / 启动录音抛异常）会泄漏已创建的 AudioRecord / MediaCodec 并长期占用麦克风；现在统一捕获异常并释放已创建资源后降级为无声录制。
 - Android 9 及以下「我的录屏」扫描目录时单个文件生成 FileProvider Uri 失败会拖垮整个列表；现在逐文件容错并跳过异常项。
 - 无进行中录制时收到重复停止指令（如系统重新投递 Intent）会误报「录制过短 / 保存失败」；现在直接清理进行中状态并结束服务，不弹错误提示。
