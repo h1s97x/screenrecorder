@@ -13,17 +13,22 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,14 +60,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -86,10 +94,15 @@ import com.zenkit.screenrecorder.recorder.ScreenRecordingService
 import com.zenkit.screenrecorder.ui.theme.RecorderCardShape
 import com.zenkit.screenrecorder.ui.theme.RecorderHeroShape
 import com.zenkit.screenrecorder.ui.theme.RecorderLargeShape
+import com.zenkit.screenrecorder.ui.theme.RecorderMotion
+import com.zenkit.screenrecorder.ui.theme.RecorderTileShape
+import com.zenkit.screenrecorder.ui.theme.recorderPalette
 import com.zenkit.screenrecorder.ui.theme.tonalPageBrush
 import java.time.ZoneId
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private enum class AppPage { HOME, LIBRARY }
 
 private data class ScreenInfo(val width: Int, val height: Int, val densityDpi: Int)
 
@@ -106,6 +119,7 @@ private enum class HeroStatus { IDLE, COUNTDOWN, RECORDING, SAVING }
 fun ScreenRecorderRoute(viewModel: RecorderViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsState()
+    val libraryState by viewModel.library.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val permissions = rememberRecorderPermissions()
     val haptics = rememberRecorderHaptics()
@@ -125,6 +139,8 @@ fun ScreenRecorderRoute(viewModel: RecorderViewModel, modifier: Modifier = Modif
     }
     val audioNeedsPermission = AudioModePolicy.needsAudioPermission(settings.audioMode, sdkInt)
     var pendingGrant by remember { mutableStateOf<ProjectionGrant?>(null) }
+    var pageName by rememberSaveable { mutableStateOf(AppPage.HOME.name) }
+    val page = AppPage.valueOf(pageName)
 
     fun showMessage(text: String) {
         scope.launch {
@@ -211,81 +227,133 @@ fun ScreenRecorderRoute(viewModel: RecorderViewModel, modifier: Modifier = Modif
     }
     val configEditable = heroStatus == HeroStatus.IDLE
 
-    var appeared by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { appeared = true }
-    val entrance by animateFloatAsState(
-        targetValue = if (appeared) 1f else 0f,
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
-        label = "screenEntrance",
-    )
     var lastSaved by remember { mutableStateOf<SavedRecording?>(null) }
-    LaunchedEffect(state.saved) { state.saved?.let { lastSaved = it } }
+    LaunchedEffect(state.saved) {
+        state.saved?.let { lastSaved = it }
+        if (state.saved != null && page == AppPage.LIBRARY) viewModel.refreshLibrary()
+    }
+    LaunchedEffect(page) {
+        if (page == AppPage.LIBRARY) viewModel.refreshLibrary()
+    }
 
-    Box(modifier.fillMaxSize().background(tonalPageBrush())) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 20.dp)
-                .graphicsLayer {
-                    alpha = entrance
-                    translationY = (1f - entrance) * 28.dp.toPx()
-                },
-        ) {
-            Spacer(Modifier.height(12.dp))
-            HeaderBlock()
-            Spacer(Modifier.height(18.dp))
-            HeroCard(
-                status = heroStatus,
-                elapsedMs = state.elapsedMs,
-                configSummary = configSummary(config, settings.audioMode, sdkInt),
-                onPrimaryClick = onPrimaryClick,
-            )
-            AnimatedVisibility(
-                visible = state.saved != null,
-                enter = fadeIn(tween(260)) +
-                    slideInVertically(tween(320)) { it / 3 } +
-                    expandVertically(tween(320)),
-                exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
-            ) {
-                lastSaved?.let { saved ->
-                    Column {
-                        Spacer(Modifier.height(14.dp))
-                        SavedCard(
-                            saved = saved,
-                            onShare = {
-                                if (!RecordingSharer.share(context, saved)) {
-                                    showMessage(context.getString(R.string.snackbar_share_failed))
+    Box(modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                val forward = targetState.ordinal > initialState.ordinal
+                val enter = fadeIn(RecorderMotion.mediumTween()) +
+                    slideInHorizontally(RecorderMotion.enterTween()) { full ->
+                        if (forward) full / 5 else -full / 5
+                    } +
+                    scaleIn(RecorderMotion.enterTween(), initialScale = 0.97f)
+                val exit = fadeOut(RecorderMotion.fastTween()) +
+                    slideOutHorizontally(RecorderMotion.mediumTween()) { full ->
+                        if (forward) -full / 8 else full / 8
+                    }
+                enter togetherWith exit
+            },
+            label = "pageTransition",
+            modifier = Modifier.fillMaxSize(),
+        ) { target ->
+            when (target) {
+                AppPage.HOME -> Box(Modifier.fillMaxSize().background(tonalPageBrush())) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .padding(horizontal = 20.dp),
+                    ) {
+                        Spacer(Modifier.height(12.dp))
+                        StaggerReveal(index = 0, modifier = Modifier.fillMaxWidth()) { HeaderBlock() }
+                        Spacer(Modifier.height(18.dp))
+                        StaggerReveal(index = 1, modifier = Modifier.fillMaxWidth()) {
+                            HeroCard(
+                                status = heroStatus,
+                                elapsedMs = state.elapsedMs,
+                                configSummary = configSummary(config, settings.audioMode, sdkInt),
+                                onPrimaryClick = onPrimaryClick,
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = state.saved != null,
+                            enter = fadeIn(RecorderMotion.mediumTween()) +
+                                slideInVertically(RecorderMotion.enterTween()) { it / 3 } +
+                                expandVertically(RecorderMotion.enterTween()),
+                            exit = fadeOut(RecorderMotion.fastTween()) + shrinkVertically(RecorderMotion.mediumTween()),
+                        ) {
+                            lastSaved?.let { saved ->
+                                Column {
+                                    Spacer(Modifier.height(14.dp))
+                                    StaggerReveal(index = 2, modifier = Modifier.fillMaxWidth()) {
+                                        SavedCard(
+                                            saved = saved,
+                                            onShare = {
+                                                if (!RecordingSharer.share(context, saved)) {
+                                                    showMessage(context.getString(R.string.snackbar_share_failed))
+                                                }
+                                            },
+                                            onDismiss = viewModel::consumeSaved,
+                                        )
+                                    }
                                 }
-                            },
-                            onDismiss = viewModel::consumeSaved,
-                        )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        StaggerReveal(index = 3, modifier = Modifier.fillMaxWidth()) {
+                            LibraryEntryCard(
+                                onClick = {
+                                    haptics.tick()
+                                    pageName = AppPage.LIBRARY.name
+                                },
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        StaggerReveal(index = 4, modifier = Modifier.fillMaxWidth()) {
+                            SettingsCard(
+                                settings = settings,
+                                config = config,
+                                enabled = configEditable,
+                                sdkInt = sdkInt,
+                                audioSystemSupported = AudioModePolicy.isSupported(AudioSourceMode.SYSTEM, sdkInt),
+                                haptics = haptics,
+                                onResolution = viewModel::setResolution,
+                                onFrameRate = viewModel::setFrameRate,
+                                onBitrate = viewModel::setBitrate,
+                                onAudioMode = viewModel::setAudioMode,
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        StaggerReveal(index = 5, modifier = Modifier.fillMaxWidth()) {
+                            GuideCard(
+                                settings = settings,
+                                permissions = permissions,
+                                sdkInt = sdkInt,
+                                audioNeedsPermission = audioNeedsPermission,
+                                onDismissProjection = viewModel::dismissProjectionGuide,
+                            )
+                        }
+                        Spacer(Modifier.height(28.dp))
                     }
                 }
+
+                AppPage.LIBRARY -> LibraryScreen(
+                    state = libraryState,
+                    onBack = { pageName = AppPage.HOME.name },
+                    onRetry = viewModel::refreshLibrary,
+                    onStartRecording = { pageName = AppPage.HOME.name },
+                    onPlay = { recording ->
+                        if (!RecordingSharer.play(context, recording)) {
+                            showMessage(context.getString(R.string.snackbar_play_failed))
+                        }
+                    },
+                    onShare = { recording ->
+                        if (!RecordingSharer.share(context, recording.id, recording.fileName)) {
+                            showMessage(context.getString(R.string.snackbar_share_failed))
+                        }
+                    },
+                )
             }
-            Spacer(Modifier.height(14.dp))
-            SettingsCard(
-                settings = settings,
-                config = config,
-                enabled = configEditable,
-                sdkInt = sdkInt,
-                audioSystemSupported = AudioModePolicy.isSupported(AudioSourceMode.SYSTEM, sdkInt),
-                haptics = haptics,
-                onResolution = viewModel::setResolution,
-                onFrameRate = viewModel::setFrameRate,
-                onBitrate = viewModel::setBitrate,
-                onAudioMode = viewModel::setAudioMode,
-            )
-            Spacer(Modifier.height(14.dp))
-            GuideCard(
-                settings = settings,
-                permissions = permissions,
-                sdkInt = sdkInt,
-                audioNeedsPermission = audioNeedsPermission,
-                onDismissProjection = viewModel::dismissProjectionGuide,
-            )
-            Spacer(Modifier.height(28.dp))
         }
 
         SnackbarHost(
@@ -394,18 +462,24 @@ private fun HeroCard(
     }
     val timerColor by animateColorAsState(
         targetValue = if (recording) accent else scheme.onSurface,
-        animationSpec = tween(280),
+        animationSpec = RecorderMotion.mediumTween(),
         label = "heroTimerColor",
     )
     val borderColor by animateColorAsState(
         targetValue = if (recording) accent.copy(alpha = 0.45f) else scheme.outlineVariant.copy(alpha = 0.8f),
-        animationSpec = tween(280),
+        animationSpec = RecorderMotion.mediumTween(),
         label = "heroBorderColor",
+    )
+    val cardColor by animateColorAsState(
+        targetValue = if (recording) lerp(scheme.surface, accent, 0.06f) else scheme.surface,
+        animationSpec = RecorderMotion.mediumTween(),
+        label = "heroCardColor",
     )
 
     ZenCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RecorderHeroShape,
+        color = cardColor,
         border = BorderStroke(if (recording) 1.5.dp else 1.dp, borderColor),
     ) {
         Column(
@@ -421,7 +495,9 @@ private fun HeroCard(
             ) {
                 AnimatedContent(
                     targetState = pillText,
-                    transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) },
+                    transitionSpec = {
+                        fadeIn(RecorderMotion.fastTween()) togetherWith fadeOut(RecorderMotion.fastTween())
+                    },
                     label = "statusPillText",
                 ) { text ->
                     StatusPill(
@@ -444,7 +520,9 @@ private fun HeroCard(
             Spacer(Modifier.height(6.dp))
             AnimatedContent(
                 targetState = hint,
-                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) },
+                transitionSpec = {
+                    fadeIn(RecorderMotion.mediumTween()) togetherWith fadeOut(RecorderMotion.fastTween())
+                },
                 label = "heroHint",
             ) { text ->
                 Text(
@@ -466,6 +544,7 @@ private fun HeroCard(
                 contentColor = if (recording) Color.White else scheme.onPrimary,
                 enabled = status != HeroStatus.SAVING,
                 halo = recording,
+                loading = status == HeroStatus.SAVING,
             )
             Spacer(Modifier.height(8.dp))
             Text(
@@ -557,6 +636,59 @@ private fun SavedCard(
                     modifier = Modifier.weight(1f),
                 )
             }
+        }
+    }
+}
+
+/** 首页入口卡片：进入「我的录屏」列表。 */
+@Composable
+private fun LibraryEntryCard(onClick: () -> Unit) {
+    val palette = recorderPalette
+    val interaction = remember { MutableInteractionSource() }
+    ZenCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressScale(interaction, 0.97f)
+            .clip(RecorderCardShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.library_title),
+                onClick = onClick,
+            ),
+        shape = RecorderCardShape,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = RecorderTileShape,
+                color = palette.accentSoft,
+                contentColor = palette.onAccentSoft,
+            ) {
+                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    AppIconImage(AppIcon.LIBRARY, Modifier.size(22.dp), palette.onAccentSoft)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.library_entry_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.text,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.library_entry_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                )
+            }
+            AppIconImage(AppIcon.CHEVRON, Modifier.size(18.dp), palette.muted)
         }
     }
 }

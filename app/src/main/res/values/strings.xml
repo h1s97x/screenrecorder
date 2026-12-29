@@ -25,6 +25,24 @@
     <string name="action_open_settings">前往系统设置</string>
     <string name="action_got_it">知道了</string>
 
+    <!-- 我的录屏 -->
+    <string name="library_title">我的录屏</string>
+    <string name="library_entry_title">我的录屏</string>
+    <string name="library_entry_body">回看、播放和分享已保存的录屏</string>
+    <string name="library_loading">正在读取…</string>
+    <string name="library_count">共 %1$d 个录屏</string>
+    <string name="library_section_count">%1$d 个</string>
+    <string name="library_empty_title">还没有录屏</string>
+    <string name="library_empty_body">录下的视频会保存在这里，随时可以回看与分享</string>
+    <string name="library_error_title">读取录屏失败</string>
+    <string name="library_error_body">无法读取相册中的录屏，请稍后重试</string>
+    <string name="library_action_retry">重试</string>
+    <string name="library_action_play">播放</string>
+    <string name="library_action_start">开始录屏</string>
+    <string name="library_back">返回</string>
+    <string name="library_refresh">刷新</string>
+    <string name="snackbar_play_failed">没有可用的视频播放器</string>
+
     <!-- 倒计时 -->
     <string name="countdown_title">准备录屏</string>
     <string name="countdown_seconds">%1$d</string>

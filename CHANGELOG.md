@@ -11,6 +11,7 @@ The format is based on Keep a Changelog.
 - 视觉与动效底座（ColorOS 风格第二批升级）：独立 `RecorderPalette` tonal 调色板（浅色暖灰底 `#EEF1F6` + 纯白卡片、深色近黑底 `#0E1014` + 深灰卡片，补齐 surfaceAlt / surfaceHigh / accentSoft / dangerSoft / hairline / pageGlow 层次并映射到 Material 3 色板）；`RecorderMotion` 动效令牌（快捷 160 / 中速 260 / 慢速 380 / 强调 520ms、标准与强调贝塞尔、按压回弹与弹入弹簧、55ms 错峰步长）；通用组件 `StaggerReveal` 错峰入场、`ShimmerBox` 扫光加载占位、`EmptyState` 双层圆环空态、`RoundIconButton`、`CircleActionButton` 加载态与基于 View 系统常量的 `RecorderHaptics`；补充返回 / 箭头 / 播放 / 录屏库 / 警示 / 刷新 6 个 Canvas 图标；冷启动窗口底色对齐新背景。
 - 录屏库领域模型 `RecordingLibrary.kt`：`LibraryRecording` 元数据、`RecordingSection` 分组、`RecordingLibrary` 数据源接口、`RecordingLibraryGrouper` 按自然日分组（今天 / 昨天 / M月d日 / yyyy年M月d日）并按保存时间倒序；`RecordingNaming` 抽出 `FILE_PREFIX` 常量；单测新增 `RecordingLibraryTest` 8 项。
 - 录屏库数据源 `MediaStoreRecordingLibrary`：Android 10+ 按 `Movies/ScreenRecorder/` 目录与 `录屏_` 前缀查询 MediaStore（文件名 / 大小 / 时长 / 拍摄时间 / 宽高，ID 即内容 Uri）；Android 9 及以下列出公共目录并经 FileProvider 生成 Uri；查询异常返回 `LibraryLoadError.QUERY_FAILED`；接入 `AppContainer`。
+- 首页与「我的录屏」视觉升级：首页各区块（标题、主视觉卡片、已保存卡片、录屏入口、参数、授权引导）按 55ms 步长错峰入场；录制中主视觉卡片底色渐进染成强调色，状态胶囊 / 提示 / 计时与描边统一走动效令牌，保存阶段主按钮显示加载圈；新增「我的录屏」入口卡片与页面（顶部返回 / 刷新与录屏计数、扫光骨架屏加载态、双层圆环空态与「开始录屏」、错误重试、按自然日分组的录屏卡片带缩略图 / 时长角标 / 大小与分辨率、播放与分享胶囊按钮、页面淡入横移缩放过渡、系统返回键回首页）；Android 10+ 用 `ContentResolver.loadThumbnail` 与 12 MB 内存缓存生成缩略图，Android 9 及以下显示占位图标；`RecorderViewModel` 暴露录屏库状态并在进入页面与保存新录屏后刷新；`RecordingSharer` 新增按 Uri 分享与系统播放器播放。
 
 ### Changed
 

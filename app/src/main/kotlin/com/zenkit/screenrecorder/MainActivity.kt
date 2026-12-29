@@ -45,7 +45,7 @@ private fun ScreenRecorderApp() {
     val app = LocalContext.current.applicationContext as ScreenRecorderApplication
     val viewModel: RecorderViewModel = viewModel(
         factory = viewModelFactory {
-            initializer { RecorderViewModel(app.container.settingsRepository) }
+            initializer { RecorderViewModel(app.container.settingsRepository, app.container.recordingLibrary) }
         },
     )
     ScreenRecorderRoute(viewModel = viewModel)

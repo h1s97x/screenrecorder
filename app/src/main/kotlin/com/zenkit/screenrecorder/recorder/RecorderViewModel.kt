@@ -2,20 +2,36 @@ package com.zenkit.screenrecorder.recorder
 
 import android.os.Build
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
 import com.zenkit.screenrecorder.domain.recording.AudioModePolicy
 import com.zenkit.screenrecorder.domain.recording.BitratePreset
 import com.zenkit.screenrecorder.domain.recording.FrameRatePreset
+import com.zenkit.screenrecorder.domain.recording.LibraryLoadError
+import com.zenkit.screenrecorder.domain.recording.LibraryLoadResult
+import com.zenkit.screenrecorder.domain.recording.LibraryRecording
+import com.zenkit.screenrecorder.domain.recording.RecordingLibrary
 import com.zenkit.screenrecorder.domain.recording.RecordingSettings
 import com.zenkit.screenrecorder.domain.recording.RecordingSettingsRepository
 import com.zenkit.screenrecorder.domain.recording.ResolutionPreset
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
-/** 主界面 ViewModel：读取服务状态，维护并持久化录制参数档位。 */
+/** 「我的录屏」页面状态。 */
+data class LibraryUiState(
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val items: List<LibraryRecording> = emptyList(),
+    val error: LibraryLoadError? = null,
+)
+
+/** 主界面与录屏库 ViewModel：读取服务状态，维护并持久化录制参数档位，按需刷新录屏列表。 */
 class RecorderViewModel(
     private val settingsRepository: RecordingSettingsRepository,
+    private val recordingLibrary: RecordingLibrary,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ) : ViewModel() {
 
@@ -26,9 +42,30 @@ class RecorderViewModel(
     )
     val settings: StateFlow<RecordingSettings> = _settings.asStateFlow()
 
+    private val _library = MutableStateFlow(LibraryUiState())
+    val library: StateFlow<LibraryUiState> = _library.asStateFlow()
+
+    private var libraryJob: Job? = null
+
     init {
         // 低版本系统上把不可用的「系统内录」落到「静音」
         settingsRepository.save(_settings.value)
+    }
+
+    /** 重新读取相册中的录屏列表；页面打开、点击刷新或保存新录屏后调用。 */
+    fun refreshLibrary() {
+        libraryJob?.cancel()
+        _library.value = _library.value.copy(loading = true, error = null)
+        libraryJob = viewModelScope.launch {
+            val result = runCatching { recordingLibrary.load() }
+                .getOrElse { LibraryLoadResult(error = LibraryLoadError.QUERY_FAILED) }
+            _library.value = LibraryUiState(
+                loading = false,
+                loaded = true,
+                items = result.items,
+                error = result.error,
+            )
+        }
     }
 
     fun setResolution(preset: ResolutionPreset) = update { it.copy(resolution = preset) }
