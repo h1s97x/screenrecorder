@@ -175,44 +175,58 @@ class AndroidScreenRecorder(
             .setChannelMask(channelMask)
             .build()
 
-        val record = if (mode == AudioSourceMode.SYSTEM) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
-            val captureConfig = AudioPlaybackCaptureConfiguration.Builder(projection)
-                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-                .addMatchingUsage(AudioAttributes.USAGE_GAME)
-                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-                .build()
-            AudioRecord.Builder()
-                .setAudioFormat(audioFormat)
-                .setBufferSizeInBytes(recordBufferBytes)
-                .setAudioPlaybackCaptureConfig(captureConfig)
-                .build()
-        } else {
-            AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.MIC)
-                .setAudioFormat(audioFormat)
-                .setBufferSizeInBytes(recordBufferBytes)
-                .build()
-        }
+        var record: AudioRecord? = null
+        var encoder: MediaCodec? = null
+        try {
+            val built = if (mode == AudioSourceMode.SYSTEM) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+                val captureConfig = AudioPlaybackCaptureConfiguration.Builder(projection)
+                    .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                    .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                    .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+                    .build()
+                AudioRecord.Builder()
+                    .setAudioFormat(audioFormat)
+                    .setBufferSizeInBytes(recordBufferBytes)
+                    .setAudioPlaybackCaptureConfig(captureConfig)
+                    .build()
+            } else {
+                AudioRecord.Builder()
+                    .setAudioSource(MediaRecorder.AudioSource.MIC)
+                    .setAudioFormat(audioFormat)
+                    .setBufferSizeInBytes(recordBufferBytes)
+                    .build()
+            }
+            record = built
 
-        if (record.state != AudioRecord.STATE_INITIALIZED) {
-            record.release()
-            return false
-        }
+            if (built.state != AudioRecord.STATE_INITIALIZED) {
+                runCatching { built.release() }
+                record = null
+                return false
+            }
 
-        val encoder = MediaCodec.createEncoderByType(MIME_AUDIO)
-        val encoderFormat = MediaFormat.createAudioFormat(MIME_AUDIO, sampleRate, channels).apply {
-            setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-            setInteger(MediaFormat.KEY_BIT_RATE, RecordingFormatter.AUDIO_BITRATE_BPS)
-            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, PCM_CHUNK_BYTES)
-        }
-        encoder.configure(encoderFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        encoder.start()
+            val created = MediaCodec.createEncoderByType(MIME_AUDIO)
+            encoder = created
+            val encoderFormat = MediaFormat.createAudioFormat(MIME_AUDIO, sampleRate, channels).apply {
+                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                setInteger(MediaFormat.KEY_BIT_RATE, RecordingFormatter.AUDIO_BITRATE_BPS)
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, PCM_CHUNK_BYTES)
+            }
+            created.configure(encoderFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            created.start()
 
-        record.startRecording()
-        if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-            runCatching { encoder.release() }
-            runCatching { record.release() }
+            built.startRecording()
+            if (built.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                runCatching { created.release() }
+                runCatching { built.release() }
+                encoder = null
+                record = null
+                return false
+            }
+        } catch (_: Throwable) {
+            // 音频初始化中途失败（编码器配置 / 启动录音抛异常）：释放已创建的录音与编码器，避免麦克风被长期占用
+            runCatching { encoder?.release() }
+            runCatching { record?.release() }
             return false
         }
         audioSampleRate = sampleRate
