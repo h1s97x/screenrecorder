@@ -89,6 +89,7 @@ import com.zenkit.screenrecorder.domain.recording.ResolutionPreset
 import com.zenkit.screenrecorder.recorder.RecorderViewModel
 import com.zenkit.screenrecorder.recorder.RecordingError
 import com.zenkit.screenrecorder.recorder.RecordingStatus
+import com.zenkit.screenrecorder.recorder.RecordingWarning
 import com.zenkit.screenrecorder.recorder.SavedRecording
 import com.zenkit.screenrecorder.recorder.ScreenRecordingService
 import com.zenkit.screenrecorder.ui.theme.RecorderCardShape
@@ -619,6 +620,13 @@ private fun SavedCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
             )
+            if (saved.warning == RecordingWarning.AUDIO_FAILED) {
+                Spacer(Modifier.height(10.dp))
+                InfoBanner(
+                    text = stringResource(R.string.saved_audio_warning),
+                    tint = scheme.error,
+                )
+            }
             Spacer(Modifier.height(14.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),

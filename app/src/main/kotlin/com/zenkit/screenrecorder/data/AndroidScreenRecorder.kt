@@ -21,12 +21,18 @@ import com.zenkit.screenrecorder.domain.recording.RecordingFormatter
 import java.io.File
 import java.nio.ByteBuffer
 
+/** 本次录制的音轨结果：未请求、正常、启动失败（降级为无声）、录制中途中断。 */
+enum class AudioCaptureOutcome { DISABLED, OK, FAILED_START, ENDED_EARLY }
+
 interface ScreenRecorderEngine {
     /** 启动编码管线并开始采集；失败时抛出异常且自清理。 */
     fun start(projection: MediaProjection, outputFile: File)
 
     /** 结束采集并封口 MP4；返回输出文件是否有效。 */
     fun stop(): Boolean
+
+    /** 音轨采集结果，供上层在保存结果里提示无声降级；stop 之后仍可读取。 */
+    val audioOutcome: AudioCaptureOutcome get() = AudioCaptureOutcome.DISABLED
 }
 
 /**
@@ -54,6 +60,10 @@ class AndroidScreenRecorder(
 
     @Volatile
     private var started = false
+
+    @Volatile
+    override var audioOutcome: AudioCaptureOutcome = AudioCaptureOutcome.DISABLED
+        private set
 
     private var audioEnabled = false
     private var audioSampleRate = 48_000
@@ -85,6 +95,11 @@ class AndroidScreenRecorder(
             setupVideoEncoder()
             val audioReady = runCatching { setupAudio(projection) }.getOrElse { false }
             audioEnabled = audioReady
+            audioOutcome = when {
+                config.audioMode == AudioSourceMode.NONE -> AudioCaptureOutcome.DISABLED
+                audioReady -> AudioCaptureOutcome.OK
+                else -> AudioCaptureOutcome.FAILED_START
+            }
             createVirtualDisplay(projection)
             started = true
             startThreads()
@@ -329,6 +344,9 @@ class AndroidScreenRecorder(
                         }
                     } else if (read < 0 && read != AudioRecord.ERROR_INVALID_OPERATION) {
                         // 内录源被系统断开或录音设备失效：收尾音轨，保留已录画面
+                        if (audioOutcome == AudioCaptureOutcome.OK) {
+                            audioOutcome = AudioCaptureOutcome.ENDED_EARLY
+                        }
                         queueAudioEos(encoder, totalFrames)
                         inputEos = true
                     }
@@ -362,6 +380,9 @@ class AndroidScreenRecorder(
             val index = try {
                 encoder.dequeueOutputBuffer(info, 0L)
             } catch (_: Throwable) {
+                if (!stopRequested && audioOutcome == AudioCaptureOutcome.OK) {
+                    audioOutcome = AudioCaptureOutcome.ENDED_EARLY
+                }
                 return true
             }
             when {

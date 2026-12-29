@@ -17,6 +17,10 @@ The format is based on Keep a Changelog.
 
 - 启动图标接入 `zenkit-app-icons-v2` 的 `screenrecorder` 正式资产（朱砂橙 #D95534，显示器边框 + 录制圆点 + 底座）：432×432 自适应前景 / 背景 PNG、五档密度 `ic_launcher.png` / `ic_launcher_round.png` 兜底与 `mipmap-anydpi-v26` 配置，移除原矢量前景与背景色；图标包未提供 monochrome 层，未接入 API 33+ 主题图标。
 
+### Fixed
+
+- 音频降级无声时无任何提示：`AndroidScreenRecorder` 记录音轨采集结果 `AudioCaptureOutcome`（未请求 / 正常 / 启动失败 / 录制中途中断），`ScreenRecordingService` 在保存成功后经 `audioWarningFor()` 映射为 `RecordingWarning.AUDIO_FAILED` 并写入 `SavedRecording.warning`，已保存卡片新增警示条「本次未能采集到声音，已保存为无声视频」；新增 `RecordingWarningTest` 6 项。
+
 ## 0.1.0 — MVP 全中文录屏机
 
 ### Added

@@ -190,8 +190,10 @@ class ScreenRecordingService : Service() {
         ScreenRecorderController.update { it.copy(status = RecordingStatus.SAVING, elapsedMs = elapsed) }
 
         scope.launch {
-            val saved = withContext(Dispatchers.IO) {
+            val (saved, warning) = withContext(Dispatchers.IO) {
                 val stopped = runCatching { currentEngine?.stop() == true }.getOrDefault(false)
+                val outcome = currentEngine?.audioOutcome
+                val audioWarning = if (stopped) audioWarningFor(outcome) else null
                 val file = currentFile
                 val valid = stopped && file != null && file.isFile && file.length() > 0L &&
                     elapsed >= MIN_VALID_DURATION_MS
@@ -210,7 +212,7 @@ class ScreenRecordingService : Service() {
                     null
                 }
                 runCatching { file?.delete() }
-                result
+                result to audioWarning
             }
             releaseProjection()
             releaseWakeLock()
@@ -221,6 +223,7 @@ class ScreenRecordingService : Service() {
                     sizeBytes = saved.sizeBytes,
                     durationMs = saved.durationMs,
                     savedAtMs = saved.savedAtMs,
+                    warning = warning,
                 )
                 ScreenRecorderController.update {
                     it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L, saved = recording, error = null)
