@@ -9,8 +9,8 @@ The format is based on Keep a Changelog.
 ### Added
 
 - 视觉与动效底座（ColorOS 风格第二批升级）：独立 `RecorderPalette` tonal 调色板（浅色暖灰底 `#EEF1F6` + 纯白卡片、深色近黑底 `#0E1014` + 深灰卡片，补齐 surfaceAlt / surfaceHigh / accentSoft / dangerSoft / hairline / pageGlow 层次并映射到 Material 3 色板）；`RecorderMotion` 动效令牌（快捷 160 / 中速 260 / 慢速 380 / 强调 520ms、标准与强调贝塞尔、按压回弹与弹入弹簧、55ms 错峰步长）；通用组件 `StaggerReveal` 错峰入场、`ShimmerBox` 扫光加载占位、`EmptyState` 双层圆环空态、`RoundIconButton`、`CircleActionButton` 加载态与基于 View 系统常量的 `RecorderHaptics`；补充返回 / 箭头 / 播放 / 录屏库 / 警示 / 刷新 6 个 Canvas 图标；冷启动窗口底色对齐新背景。
-
 - 录屏库领域模型 `RecordingLibrary.kt`：`LibraryRecording` 元数据、`RecordingSection` 分组、`RecordingLibrary` 数据源接口、`RecordingLibraryGrouper` 按自然日分组（今天 / 昨天 / M月d日 / yyyy年M月d日）并按保存时间倒序；`RecordingNaming` 抽出 `FILE_PREFIX` 常量；单测新增 `RecordingLibraryTest` 8 项。
+- 录屏库数据源 `MediaStoreRecordingLibrary`：Android 10+ 按 `Movies/ScreenRecorder/` 目录与 `录屏_` 前缀查询 MediaStore（文件名 / 大小 / 时长 / 拍摄时间 / 宽高，ID 即内容 Uri）；Android 9 及以下列出公共目录并经 FileProvider 生成 Uri；查询异常返回 `LibraryLoadError.QUERY_FAILED`；接入 `AppContainer`。
 
 ### Changed
 
