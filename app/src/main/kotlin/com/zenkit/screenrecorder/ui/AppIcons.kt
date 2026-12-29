@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 
 enum class AppIcon {
     RECORD, STOP, SHARE, CHECK, MIC, SPEAKER, MUTE, BELL, LOCK, INFO, CLOSE,
+    BACK, CHEVRON, PLAY, LIBRARY, WARNING, REFRESH,
 }
 
 /** Canvas 手绘图标（24dp 网格），不引入 material-icons-extended。 */
@@ -167,6 +168,56 @@ fun AppIconImage(
             AppIcon.CLOSE -> {
                 line(6.5f, 6.5f, 17.5f, 17.5f)
                 line(17.5f, 6.5f, 6.5f, 17.5f)
+            }
+
+            AppIcon.BACK -> polyline(15f, 5f, 8f, 12f, 15f, 19f)
+
+            AppIcon.CHEVRON -> polyline(9.5f, 5.5f, 16f, 12f, 9.5f, 18.5f)
+
+            AppIcon.PLAY -> {
+                val path = Path().apply {
+                    moveTo(8f * unit, 5.2f * unit)
+                    lineTo(19f * unit, 12f * unit)
+                    lineTo(8f * unit, 18.8f * unit)
+                    close()
+                }
+                drawPath(path, tint)
+            }
+
+            AppIcon.LIBRARY -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = p(3.5f, 5.5f),
+                    size = Size(17f * unit, 13f * unit),
+                    cornerRadius = CornerRadius(3.2f * unit, 3.2f * unit),
+                    style = stroke,
+                )
+                val path = Path().apply {
+                    moveTo(10.2f * unit, 9.2f * unit)
+                    lineTo(15f * unit, 12f * unit)
+                    lineTo(10.2f * unit, 14.8f * unit)
+                    close()
+                }
+                drawPath(path, tint)
+            }
+
+            AppIcon.WARNING -> {
+                polyline(12f, 4f, 20.4f, 19f, 3.6f, 19f, close = true)
+                line(12f, 9.6f, 12f, 14.2f)
+                drawCircle(tint, radius = 1.15f * unit, center = p(12f, 16.9f))
+            }
+
+            AppIcon.REFRESH -> {
+                drawArc(
+                    color = tint,
+                    startAngle = -50f,
+                    sweepAngle = 290f,
+                    useCenter = false,
+                    topLeft = p(5f, 5f),
+                    size = Size(14f * unit, 14f * unit),
+                    style = stroke,
+                )
+                polyline(18.4f, 5.2f, 18.9f, 9.4f, 14.7f, 9f)
             }
         }
     }

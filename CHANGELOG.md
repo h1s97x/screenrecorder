@@ -6,6 +6,10 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+
+- 视觉与动效底座（ColorOS 风格第二批升级）：独立 `RecorderPalette` tonal 调色板（浅色暖灰底 `#EEF1F6` + 纯白卡片、深色近黑底 `#0E1014` + 深灰卡片，补齐 surfaceAlt / surfaceHigh / accentSoft / dangerSoft / hairline / pageGlow 层次并映射到 Material 3 色板）；`RecorderMotion` 动效令牌（快捷 160 / 中速 260 / 慢速 380 / 强调 520ms、标准与强调贝塞尔、按压回弹与弹入弹簧、55ms 错峰步长）；通用组件 `StaggerReveal` 错峰入场、`ShimmerBox` 扫光加载占位、`EmptyState` 双层圆环空态、`RoundIconButton`、`CircleActionButton` 加载态与基于 View 系统常量的 `RecorderHaptics`；补充返回 / 箭头 / 播放 / 录屏库 / 警示 / 刷新 6 个 Canvas 图标；冷启动窗口底色对齐新背景。
+
 ### Changed
 
 - 启动图标接入 `zenkit-app-icons-v2` 的 `screenrecorder` 正式资产（朱砂橙 #D95534，显示器边框 + 录制圆点 + 底座）：432×432 自适应前景 / 背景 PNG、五档密度 `ic_launcher.png` / `ic_launcher_round.png` 兜底与 `mipmap-anydpi-v26` 配置，移除原矢量前景与背景色；图标包未提供 monochrome 层，未接入 API 33+ 主题图标。

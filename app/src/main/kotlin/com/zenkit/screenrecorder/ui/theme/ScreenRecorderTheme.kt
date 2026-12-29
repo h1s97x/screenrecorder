@@ -2,6 +2,7 @@ package com.zenkit.screenrecorder.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -22,81 +23,118 @@ val RecorderCardShape = RoundedCornerShape(24.dp)
 val RecorderLargeShape = RoundedCornerShape(28.dp)
 val RecorderHeroShape = RoundedCornerShape(32.dp)
 val RecorderSmallShape = RoundedCornerShape(16.dp)
+val RecorderTileShape = RoundedCornerShape(14.dp)
 val RecorderPillShape = RoundedCornerShape(percent = 50)
 
 /** 录制中的强调红（独立于主色，用于「正在录屏」状态与停止按钮）。 */
 val RecordingRed = Color(0xFFE5484D)
 val RecordingRedDark = Color(0xFFFF6B6F)
 
-val LocalScreenRecorderDarkTheme = staticCompositionLocalOf { false }
+/**
+ * 录屏自己的调色板：在 Material 3 色板之上补齐 tonal 层次（卡片 / 次级面 / 强调底 / 危险底 / 发丝线 / 页面顶部光晕），
+ * 浅色为暖灰底 + 纯白卡片，深色为近黑底 + 深灰卡片，全部去阴影、用 tonal 底色与 1dp 发丝描边分层。
+ */
+data class RecorderPalette(
+    val isDark: Boolean,
+    val background: Color,
+    val surface: Color,
+    val surfaceAlt: Color,
+    val surfaceHigh: Color,
+    val text: Color,
+    val muted: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val accentSoft: Color,
+    val onAccentSoft: Color,
+    val danger: Color,
+    val dangerSoft: Color,
+    val onDangerSoft: Color,
+    val hairline: Color,
+    val pageGlow: Color,
+)
 
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF3D6BFF),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE0E9FF),
-    onPrimaryContainer = Color(0xFF0B2A6F),
-    secondary = Color(0xFF5B7CFA),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE0E9FF),
-    onSecondaryContainer = Color(0xFF0B2A6F),
-    background = Color(0xFFF2F4F8),
-    onBackground = Color(0xFF12141A),
+val LightRecorderPalette = RecorderPalette(
+    isDark = false,
+    background = Color(0xFFEEF1F6),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF12141A),
-    surfaceVariant = Color(0xFFF4F6FA),
-    onSurfaceVariant = Color(0xFF667085),
-    surfaceTint = Color(0xFF3D6BFF),
-    surfaceDim = Color(0xFFDDE1E9),
-    surfaceBright = Color(0xFFFFFFFF),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF8F9FC),
-    surfaceContainer = Color(0xFFF1F3F7),
-    surfaceContainerHigh = Color(0xFFE9ECF2),
-    surfaceContainerHighest = Color(0xFFE1E5ED),
-    inverseSurface = Color(0xFF2B2E36),
-    inverseOnSurface = Color(0xFFF4F5F7),
-    inversePrimary = Color(0xFFB3C5FF),
-    outline = Color(0xFFD5DAE3),
-    outlineVariant = Color(0xFFE6E9F0),
-    error = Color(0xFFE5484D),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
+    surfaceAlt = Color(0xFFF4F6FA),
+    surfaceHigh = Color(0xFFE7EBF2),
+    text = Color(0xFF12141A),
+    muted = Color(0xFF667085),
+    accent = Color(0xFF3D6BFF),
+    onAccent = Color(0xFFFFFFFF),
+    accentSoft = Color(0xFFE1EAFF),
+    onAccentSoft = Color(0xFF173A9E),
+    danger = RecordingRed,
+    dangerSoft = Color(0xFFFFEAE8),
+    onDangerSoft = Color(0xFFA81E22),
+    hairline = Color(0x12000000),
+    pageGlow = Color(0xFFDCE6FF),
 )
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFF7FA0FF),
-    onPrimary = Color(0xFF0B1B47),
-    primaryContainer = Color(0xFF1C2F66),
-    onPrimaryContainer = Color(0xFFD9E3FF),
-    secondary = Color(0xFF8FA9FF),
-    onSecondary = Color(0xFF0B1B47),
-    secondaryContainer = Color(0xFF1C2F66),
-    onSecondaryContainer = Color(0xFFD9E3FF),
+val DarkRecorderPalette = RecorderPalette(
+    isDark = true,
     background = Color(0xFF0E1014),
-    onBackground = Color(0xFFF1F3F6),
     surface = Color(0xFF191C22),
-    onSurface = Color(0xFFF1F3F6),
-    surfaceVariant = Color(0xFF232730),
-    onSurfaceVariant = Color(0xFF9AA1AE),
-    surfaceTint = Color(0xFF7FA0FF),
-    surfaceDim = Color(0xFF0E1014),
-    surfaceBright = Color(0xFF343841),
-    surfaceContainerLowest = Color(0xFF0A0B0E),
-    surfaceContainerLow = Color(0xFF14161B),
-    surfaceContainer = Color(0xFF191C22),
-    surfaceContainerHigh = Color(0xFF232730),
-    surfaceContainerHighest = Color(0xFF2D313A),
-    inverseSurface = Color(0xFFE9EBEF),
-    inverseOnSurface = Color(0xFF17191D),
-    inversePrimary = Color(0xFF3D6BFF),
-    outline = Color(0xFF3A3F4A),
-    outlineVariant = Color(0xFF2A2E36),
-    error = Color(0xFFFF6B6F),
-    onError = Color(0xFF2A0505),
-    errorContainer = Color(0xFF4E1718),
-    onErrorContainer = Color(0xFFFFDAD6),
+    surfaceAlt = Color(0xFF20242C),
+    surfaceHigh = Color(0xFF272C36),
+    text = Color(0xFFF1F3F6),
+    muted = Color(0xFF9AA1AE),
+    accent = Color(0xFF7FA0FF),
+    onAccent = Color(0xFF0B1B47),
+    accentSoft = Color(0xFF1B2D63),
+    onAccentSoft = Color(0xFFD3DEFF),
+    danger = RecordingRedDark,
+    dangerSoft = Color(0xFF3D1F21),
+    onDangerSoft = Color(0xFFFFB7B9),
+    hairline = Color(0x14FFFFFF),
+    pageGlow = Color(0xFF16234A),
 )
+
+private fun RecorderPalette.toColorScheme(): ColorScheme {
+    val base = if (isDark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = accent,
+        onPrimary = onAccent,
+        primaryContainer = accentSoft,
+        onPrimaryContainer = onAccentSoft,
+        secondary = accent,
+        onSecondary = onAccent,
+        secondaryContainer = accentSoft,
+        onSecondaryContainer = onAccentSoft,
+        background = background,
+        onBackground = text,
+        surface = surface,
+        onSurface = text,
+        surfaceVariant = surfaceAlt,
+        onSurfaceVariant = muted,
+        surfaceTint = accent,
+        surfaceDim = background,
+        surfaceBright = surface,
+        surfaceContainerLowest = background,
+        surfaceContainerLow = surfaceAlt,
+        surfaceContainer = surface,
+        surfaceContainerHigh = surfaceHigh,
+        surfaceContainerHighest = surfaceHigh,
+        inverseSurface = if (isDark) Color(0xFFE9EBEF) else Color(0xFF2B2E36),
+        inverseOnSurface = if (isDark) Color(0xFF17191D) else Color(0xFFF4F5F7),
+        inversePrimary = if (isDark) accent else Color(0xFFB3C5FF),
+        outline = muted.copy(alpha = 0.55f),
+        outlineVariant = hairline,
+        error = danger,
+        onError = Color.White,
+        errorContainer = dangerSoft,
+        onErrorContainer = onDangerSoft,
+    )
+}
+
+val LocalRecorderPalette = staticCompositionLocalOf { LightRecorderPalette }
+
+/** 当前深浅色下的录屏调色板。 */
+val recorderPalette: RecorderPalette
+    @Composable get() = LocalRecorderPalette.current
+
+val LocalScreenRecorderDarkTheme = staticCompositionLocalOf { false }
 
 private val RecorderTypography = Typography(
     headlineLarge = TextStyle(
@@ -175,16 +213,14 @@ private val RecorderShapes = Shapes(
     extraLarge = RecorderHeroShape,
 )
 
-/** 页面背景：顶部一层柔和主色渐变过渡到中性画布。 */
+/** 页面背景：顶部一层柔和主色光晕过渡到中性画布。 */
 @Composable
 fun tonalPageBrush(): Brush {
-    val scheme = MaterialTheme.colorScheme
-    val dark = LocalScreenRecorderDarkTheme.current
-    val top = scheme.primaryContainer.copy(alpha = if (dark) 0.55f else 0.85f)
+    val palette = recorderPalette
     return Brush.verticalGradient(
-        0f to top,
-        0.36f to scheme.background,
-        1f to scheme.background,
+        0f to palette.pageGlow,
+        0.42f to palette.background,
+        1f to palette.background,
     )
 }
 
@@ -193,9 +229,13 @@ fun ScreenRecorderTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalScreenRecorderDarkTheme provides darkTheme) {
+    val palette = if (darkTheme) DarkRecorderPalette else LightRecorderPalette
+    CompositionLocalProvider(
+        LocalRecorderPalette provides palette,
+        LocalScreenRecorderDarkTheme provides darkTheme,
+    ) {
         MaterialTheme(
-            colorScheme = if (darkTheme) DarkColors else LightColors,
+            colorScheme = palette.toColorScheme(),
             shapes = RecorderShapes,
             typography = RecorderTypography,
             content = content,
