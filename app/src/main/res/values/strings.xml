@@ -27,6 +27,8 @@
 
     <!-- 我的录屏 -->
     <string name="library_title">我的录屏</string>
+    <string name="library_today">今天</string>
+    <string name="library_yesterday">昨天</string>
     <string name="library_entry_title">我的录屏</string>
     <string name="library_entry_body">回看、播放和分享已保存的录屏</string>
     <string name="library_loading">正在读取…</string>

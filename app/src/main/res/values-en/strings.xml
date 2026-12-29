@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Screen Recorder</string>
+
+    <!-- Home -->
+    <string name="home_title">Screen Recorder</string>
+    <string name="home_local_tag">Local only</string>
+    <string name="status_idle">Ready</string>
+    <string name="status_countdown">Countdown</string>
+    <string name="status_recording">Recording</string>
+    <string name="status_saving">Saving</string>
+    <string name="hint_idle">Tap the button below to start. Confirm the system screen capture prompt, then recording begins after a countdown.</string>
+    <string name="hint_countdown">Recording is about to start. Switch to the screen you want to capture.</string>
+    <string name="hint_recording">Recording in progress. It continues in the background or with the screen off.</string>
+    <string name="hint_saving">Saving the video to your gallery. Please wait…</string>
+    <string name="format_tag">MP4 · H.264</string>
+    <string name="action_start">Start recording</string>
+    <string name="action_stop">Stop and save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_share">Share</string>
+    <string name="action_share_saved">Share recording</string>
+    <string name="action_allow_notification">Allow notifications</string>
+    <string name="action_allow_microphone">Allow microphone</string>
+    <string name="action_allow_storage">Allow storage</string>
+    <string name="action_open_settings">Open system settings</string>
+    <string name="action_got_it">Got it</string>
+
+    <!-- My recordings -->
+    <string name="library_title">My recordings</string>
+    <string name="library_entry_title">My recordings</string>
+    <string name="library_entry_body">Review, play and share saved recordings</string>
+    <string name="library_loading">Loading…</string>
+    <string name="library_count">%1$d recordings</string>
+    <string name="library_section_count">%1$d</string>
+    <string name="library_empty_title">No recordings yet</string>
+    <string name="library_empty_body">Recorded videos are saved here for you to review and share anytime</string>
+    <string name="library_error_title">Failed to load recordings</string>
+    <string name="library_error_body">Unable to read recordings from the gallery. Please try again later.</string>
+    <string name="library_action_retry">Retry</string>
+    <string name="library_action_play">Play</string>
+    <string name="library_action_rename">Rename</string>
+    <string name="library_action_start">Start recording</string>
+    <string name="library_back">Back</string>
+    <string name="library_refresh">Refresh</string>
+    <string name="library_manage">Manage</string>
+    <string name="library_manage_hint">Tap a recording card to select items to delete</string>
+    <string name="library_selected_count">%1$d selected</string>
+    <string name="library_select_all">Select all</string>
+    <string name="library_clear_selection">Clear selection</string>
+    <string name="library_select_item">Select this recording</string>
+    <string name="library_delete_selected">Delete selected (%1$d)</string>
+    <string name="library_delete_dialog_title">Delete recordings</string>
+    <string name="library_delete_dialog_body">The %1$d selected recordings will be permanently deleted from the gallery. This cannot be undone.</string>
+    <string name="library_delete_confirm">Delete</string>
+    <string name="library_delete_done">Deleted %1$d recordings</string>
+    <string name="library_delete_failed">Delete failed. Please try again.</string>
+    <string name="library_delete_cancelled">Delete cancelled</string>
+    <string name="rename_title">Rename recording</string>
+    <string name="rename_label">File name</string>
+    <string name="rename_support">No need to type .mp4; a number is appended if the name is taken</string>
+    <string name="rename_confirm">Save</string>
+    <string name="rename_error_empty">Name cannot be empty</string>
+    <string name="rename_error_too_long">Name cannot exceed %1$d characters</string>
+    <string name="rename_error_invalid">Name cannot contain symbols such as \ / : * ? &quot; &lt; &gt; |</string>
+    <string name="snackbar_rename_done">Renamed to: %1$s</string>
+    <string name="snackbar_rename_failed">Rename failed. Please try again.</string>
+    <string name="snackbar_play_failed">No video player available</string>
+    <string name="library_today">Today</string>
+    <string name="library_yesterday">Yesterday</string>
+
+    <!-- Shortcuts -->
+    <string name="shortcut_record_short">Start recording</string>
+    <string name="shortcut_record_long">Start recording now</string>
+    <string name="shortcut_library_short">My recordings</string>
+    <string name="shortcut_library_long">Open my recordings</string>
+
+    <!-- In-app player -->
+    <string name="player_close">Close player</string>
+    <string name="player_error">Unable to play this recording</string>
+    <string name="player_open_external">Open with system player</string>
+    <string name="action_close">Close</string>
+
+    <!-- Quick settings tile -->
+    <string name="tile_label_start">Start recording</string>
+    <string name="tile_label_stop">Stop recording</string>
+    <string name="tile_subtitle_idle">Tap to start</string>
+    <string name="tile_subtitle_recording">Recording</string>
+
+    <!-- Countdown -->
+    <string name="countdown_title">Get ready</string>
+    <string name="countdown_seconds">%1$d</string>
+    <string name="countdown_cancel">Cancel countdown</string>
+
+    <!-- Recording options -->
+    <string name="settings_title">Recording options</string>
+    <string name="settings_locked_hint">Options cannot be changed while recording</string>
+    <string name="settings_resolution">Resolution</string>
+    <string name="settings_frame_rate">Frame rate</string>
+    <string name="settings_bitrate">Bitrate</string>
+    <string name="settings_audio">Audio source</string>
+    <string name="settings_countdown">Countdown</string>
+    <string name="countdown_value">%1$d s</string>
+    <string name="resolution_native">Original</string>
+    <string name="resolution_1080p">1080P</string>
+    <string name="resolution_720p">720P</string>
+    <string name="resolution_480p">480P</string>
+    <string name="frame_rate_value">%1$d fps</string>
+    <string name="bitrate_low">Compact</string>
+    <string name="bitrate_standard">Standard</string>
+    <string name="bitrate_high">High quality</string>
+    <string name="bitrate_value">%1$s</string>
+    <string name="audio_system">Internal audio</string>
+    <string name="audio_microphone">Microphone</string>
+    <string name="audio_none">Muted</string>
+    <string name="audio_system_unsupported">Requires Android 10+</string>
+    <string name="settings_estimate">About %1$s per minute · Output %2$d×%3$d</string>
+    <string name="settings_estimate_video_only">About %1$s per minute · Output %2$d×%3$d · No audio</string>
+
+    <!-- Permissions and capture prompt guide -->
+    <string name="guide_title">Permissions and capture prompt</string>
+    <string name="guide_projection_title">Screen capture prompt</string>
+    <string name="guide_projection_body">After you tap "Start recording", the system shows a screen capture prompt. Choose "Entire screen" to record everything (on Android 14 and above you can also choose "Single app"), then tap "Start now". You need to confirm each time you start recording.</string>
+    <string name="guide_notification_title">Notification permission (Android 13+)</string>
+    <string name="guide_notification_body">Used to show the recording status and "Stop" button in the notification bar, and the share notification after saving.</string>
+    <string name="guide_microphone_title">Microphone permission</string>
+    <string name="guide_microphone_body">The current audio source includes the microphone or internal audio; microphone permission is needed to capture sound.</string>
+    <string name="guide_storage_title">Storage permission (Android 9 and below)</string>
+    <string name="guide_storage_body">Used to save recordings to the public "Movies/ScreenRecorder" folder.</string>
+    <string name="guide_permanently_denied">Permission was permanently denied. Enable it in system settings and try again.</string>
+    <string name="guide_all_good">Permissions are ready. Starting a recording only needs the system capture confirmation.</string>
+    <string name="guide_audio_off_hint">The audio source is "Muted", so microphone permission is not needed.</string>
+
+    <!-- Saved -->
+    <string name="saved_title">Recording saved</string>
+    <string name="saved_location">Saved to gallery Movies/ScreenRecorder</string>
+    <string name="saved_meta">%1$s · %2$s · %3$s</string>
+    <string name="saved_name">%1$s</string>
+    <string name="saved_audio_warning">No audio was captured this time, so a silent video was saved. Check microphone permission or the audio source setting and try again.</string>
+
+    <!-- Messages and errors -->
+    <string name="snackbar_permission_missing">Please grant the permissions highlighted below before starting</string>
+    <string name="error_start_failed">Unable to start recording. Check permissions or try again.</string>
+    <string name="error_too_short">Recording was too short (under 1 second) and was not saved</string>
+    <string name="error_save_failed">Failed to save recording. Please try again.</string>
+    <string name="snackbar_share_failed">No app available to share</string>
+    <string name="snackbar_saved">Saved: %1$s</string>
+    <string name="snackbar_countdown_cancelled">Recording cancelled</string>
+
+    <!-- Notifications -->
+    <string name="recording_channel_name">Recording status</string>
+    <string name="recording_channel_description">Ongoing notification while recording</string>
+    <string name="notification_result_channel_name">Recording results</string>
+    <string name="notification_result_channel_description">Share notification after a recording is saved</string>
+    <string name="notification_recording">Recording</string>
+    <string name="notification_recording_text">Recorded %1$s · Tap to return to the recorder</string>
+    <string name="notification_action_stop">Stop and save</string>
+    <string name="notification_saved_title">Recording saved</string>
+    <string name="notification_saved_text">%1$s · %2$s · Saved to gallery</string>
+    <string name="share_title">Share recording</string>
+
+    <!-- Save location (referenced by code/docs, not shown directly) -->
+    <string name="save_folder_name">ScreenRecorder</string>
+</resources>

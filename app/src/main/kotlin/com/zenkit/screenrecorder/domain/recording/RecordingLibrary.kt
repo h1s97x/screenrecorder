@@ -65,25 +65,36 @@ interface RecordingLibrary {
     suspend fun load(): LibraryLoadResult
 }
 
-/** 把录屏记录按自然日分组：今天 / 昨天 / M月d日（同年）/ yyyy年M月d日（跨年）。 */
+/**
+ * 把录屏记录按自然日分组：今天 / 昨天 / 日期。
+ * 今天 / 昨天标签与日期格式（中文「M月d日」/ 英文「MMM d」等）随 locale 变化，可按界面语言传入。
+ */
 object RecordingLibraryGrouper {
-    private val MONTH_DAY = DateTimeFormatter.ofPattern("M月d日", Locale.CHINA)
-    private val FULL_DATE = DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.CHINA)
+    private val MONTH_DAY_ZH = DateTimeFormatter.ofPattern("M月d日", Locale.CHINA)
+    private val FULL_DATE_ZH = DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.CHINA)
+    private val MONTH_DAY_EN = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+    private val FULL_DATE_EN = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
 
     fun group(
         records: List<LibraryRecording>,
         nowMs: Long,
         zone: ZoneId = ZoneId.systemDefault(),
+        todayLabel: String = "今天",
+        yesterdayLabel: String = "昨天",
+        locale: Locale = Locale.CHINA,
     ): List<RecordingSection> {
         if (records.isEmpty()) return emptyList()
+        val chinese = locale.language == "zh"
+        val monthDay = if (chinese) MONTH_DAY_ZH else MONTH_DAY_EN
+        val fullDate = if (chinese) FULL_DATE_ZH else FULL_DATE_EN
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         val sections = LinkedHashMap<String, MutableList<LibraryRecording>>()
         records.sortedByDescending { it.savedAtMs }.forEach { record ->
             val date = Instant.ofEpochMilli(record.savedAtMs).atZone(zone).toLocalDate()
             val title = when (date) {
-                today -> "今天"
-                today.minusDays(1) -> "昨天"
-                else -> if (date.year == today.year) MONTH_DAY.format(date) else FULL_DATE.format(date)
+                today -> todayLabel
+                today.minusDays(1) -> yesterdayLabel
+                else -> if (date.year == today.year) monthDay.format(date) else fullDate.format(date)
             }
             sections.getOrPut(title) { mutableListOf() }.add(record)
         }

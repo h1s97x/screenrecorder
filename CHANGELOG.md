@@ -8,6 +8,7 @@ The format is based on Keep a Changelog.
 
 ### Added
 
+- 英文界面：新增 `values-en/strings.xml` 覆盖全部界面文案、通知、快捷方式与快捷设置磁贴，系统语言为英文时自动切换；录屏库分组标题（今天 / 昨天）与日期格式随语言本地化（英文 Today / Yesterday、MMM d / MMM d, yyyy），单测新增英文分组用例 1 项。
 - 「我的录屏」应用内播放器：点击卡片或「播放」改为在应用内弹窗播放（系统 `VideoView` + `MediaController`，自动开始、可拖动进度与暂停 / 继续），弹窗标题显示文件名、时长与大小；播放失败给出提示，并可一键改用系统播放器打开。
 - Android 14+ 部分屏幕（单个应用）录制：投屏授权改用 `MediaProjectionConfig.createConfigForUserChoice()`，系统授权弹窗可选择「整个屏幕」或「单个应用」；Android 13 及以下保持整屏录制，授权引导文案同步更新。
 - 桌面快捷方式与快捷设置磁贴：长按应用图标可直接选择「开始录屏」（打开应用并自动进入录屏流程）或「我的录屏」快捷方式；通知栏快捷设置中可添加「开始录屏」磁贴，录制中点击立即停止并保存，未录制时点击打开应用进入录屏流程，磁贴状态与标签随录制状态实时变化；新增 `AppLaunchAction` 统一解析外部启动动作，`MainActivity` 支持 `onNewIntent` 转发，单测新增 `AppLaunchActionTest` 3 项。

@@ -2,6 +2,7 @@ package com.zenkit.screenrecorder.domain.recording
 
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -105,6 +106,24 @@ class RecordingLibraryTest {
         val utcSections = RecordingLibraryGrouper.group(listOf(record("r", timestamp)), now, utc)
         assertEquals(listOf("今天"), shanghai.map { it.title })
         assertEquals(listOf("昨天"), utcSections.map { it.title })
+    }
+
+    @Test
+    fun englishLocaleUsesEnglishLabelsAndDateFormat() {
+        val sections = RecordingLibraryGrouper.group(
+            listOf(
+                record("today", at(2026, 12, 28, 9, 0)),
+                record("yesterday", at(2026, 12, 27, 9, 0)),
+                record("thisYear", at(2026, 12, 20, 8, 5)),
+                record("lastYear", at(2025, 12, 27, 16, 30)),
+            ),
+            now,
+            zone,
+            todayLabel = "Today",
+            yesterdayLabel = "Yesterday",
+            locale = Locale.US,
+        )
+        assertEquals(listOf("Today", "Yesterday", "Dec 20", "Dec 27, 2025"), sections.map { it.title })
     }
 
     private fun record(id: String, savedAtMs: Long): LibraryRecording =

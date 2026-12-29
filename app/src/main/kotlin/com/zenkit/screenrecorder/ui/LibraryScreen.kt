@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -86,6 +87,7 @@ import com.zenkit.screenrecorder.ui.theme.RecorderTileShape
 import com.zenkit.screenrecorder.ui.theme.recorderPalette
 import com.zenkit.screenrecorder.ui.theme.tonalPageBrush
 import kotlinx.coroutines.Dispatchers
+import java.util.Locale
 import kotlinx.coroutines.withContext
 
 /**
@@ -609,8 +611,17 @@ private fun LibraryList(
     modifier: Modifier = Modifier,
 ) {
     val nowMs = remember(state.items) { System.currentTimeMillis() }
-    val sections = remember(state.items, nowMs) {
-        RecordingLibraryGrouper.group(state.items, nowMs)
+    val todayLabel = stringResource(R.string.library_today)
+    val yesterdayLabel = stringResource(R.string.library_yesterday)
+    val locale = LocalConfiguration.current.locales[0]
+    val sections = remember(state.items, nowMs, todayLabel, yesterdayLabel, locale) {
+        RecordingLibraryGrouper.group(
+            records = state.items,
+            nowMs = nowMs,
+            todayLabel = todayLabel,
+            yesterdayLabel = yesterdayLabel,
+            locale = locale,
+        )
     }
     LazyColumn(
         modifier = modifier,
