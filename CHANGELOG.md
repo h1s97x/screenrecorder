@@ -4,7 +4,7 @@ All notable changes to ZenKit ScreenRecorder will be documented in this file.
 
 The format is based on Keep a Changelog.
 
-## [Unreleased]
+## 0.2.0 — ColorOS 风格前端升级与我的录屏
 
 ### Added
 
