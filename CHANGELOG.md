@@ -20,6 +20,10 @@ The format is based on Keep a Changelog.
 - 「我的录屏」多选批量删除：新增管理模式（顶栏「管理」进入，卡片点击勾选、全选 / 取消全选、已选计数、底部「删除所选」按钮与二次确认弹窗）；Android 11+ 通过 `MediaStore.createDeleteRequest` 弹出系统删除确认后执行，Android 10 及以下与旧版目录文件直接删除并触发 `MediaScanner`；删除后自动刷新列表并提示删除数量 / 失败 / 已取消；领域层新增 `LibrarySelection` 与 `LibraryDeleteResult`，单测新增 `LibrarySelectionTest` 5 项。
 - 「我的录屏」重命名：录屏卡片新增「重命名」操作，弹窗内编辑名称（自动补全 `.mp4`、去除重复扩展名、校验空名称 / 超长 / 非法字符，与现有录屏重名时自动追加序号）；Android 10+ 通过 MediaStore 更新 `DISPLAY_NAME`，Android 9 及以下直接重命名文件并触发 `MediaScanner`，完成后刷新列表并提示结果；录屏库查询不再依赖 `录屏_` 前缀，改为按 `Movies/ScreenRecorder` 专用目录识别，重命名后仍可见；领域层新增 `RecordingRename` 与 `LibraryRenameResult`，单测新增 `RecordingRenameTest` 6 项。
 
+### Fixed
+
+- 权限永久拒绝状态未持久化：应用重启后会把已永久拒绝的权限误判为首次申请，点击授权按钮没有任何反应；现在把已申请权限记录持久化到 SharedPreferences，并抽出 `PermissionRequestMemo` 判定逻辑（8 项单测）。
+
 ## [0.0.1] - 2026-12-29
 
 ### 变更

@@ -51,10 +51,16 @@ fun rememberRecorderPermissions(): RecorderPermissions {
     fun granted(permission: String): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
+    // 已申请过的权限集合持久化到 SharedPreferences，应用重启后仍能识别「永久拒绝」
+    val requestPrefs = remember(context) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
     var microphone by remember { mutableStateOf(granted(Manifest.permission.RECORD_AUDIO)) }
     var notification by remember { mutableStateOf(!needsNotification || granted(Manifest.permission.POST_NOTIFICATIONS)) }
     var storage by remember { mutableStateOf(!needsStorage || granted(Manifest.permission.WRITE_EXTERNAL_STORAGE)) }
-    var requested by remember { mutableStateOf(emptySet<String>()) }
+    var requested by remember {
+        mutableStateOf(requestPrefs.getStringSet(KEY_REQUESTED_PERMISSIONS, null)?.toSet().orEmpty())
+    }
 
     fun refresh() {
         microphone = granted(Manifest.permission.RECORD_AUDIO)
@@ -63,7 +69,9 @@ fun rememberRecorderPermissions(): RecorderPermissions {
     }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        requested = requested + result.keys
+        val merged = PermissionRequestMemo.merge(requested, result.keys)
+        requested = merged
+        requestPrefs.edit().putStringSet(KEY_REQUESTED_PERMISSIONS, merged).apply()
         refresh()
     }
 
@@ -77,9 +85,13 @@ fun rememberRecorderPermissions(): RecorderPermissions {
     }
 
     fun permanentlyDenied(permission: String, isGranted: Boolean): Boolean {
-        if (isGranted || permission !in requested) return false
         val act = activity ?: return false
-        return !ActivityCompat.shouldShowRequestPermissionRationale(act, permission)
+        return PermissionRequestMemo.isPermanentlyDenied(
+            requested = requested,
+            permission = permission,
+            granted = isGranted,
+            shouldShowRationale = ActivityCompat.shouldShowRequestPermissionRationale(act, permission),
+        )
     }
 
     return RecorderPermissions(
@@ -101,6 +113,9 @@ fun rememberRecorderPermissions(): RecorderPermissions {
         },
     )
 }
+
+private const val PREFS_NAME = "screen_recorder_permission_memo"
+private const val KEY_REQUESTED_PERMISSIONS = "requested"
 
 private fun Context.findActivity(): Activity? {
     var ctx = this
