@@ -16,7 +16,8 @@
 - [x] 英文界面：`values-en/strings.xml` 覆盖全部界面 / 通知 / 快捷方式 / 磁贴文案，跟随系统语言切换；录屏库分组标签与日期格式本地化（`RecordingLibraryGrouper` 支持传入标签与 `Locale`）。
 - [x] 「我的录屏」应用内播放器：点击卡片或「播放」在应用内弹窗播放（`VideoView` + `MediaController`，自动播放、进度拖动、暂停 / 继续），显示文件名 / 时长 / 大小，播放失败可改用系统播放器。
 - [x] Android 14+ 部分屏幕（单个应用）录制：投屏授权传入 `MediaProjectionConfig.createConfigForUserChoice()`，系统弹窗可选「整个屏幕」或「单个应用」，Android 13 及以下仍为整屏录制。
-- [x] 单元测试增至 11 个测试类共 63 项（新增 `RecordingSettingsCodecTest` 倒计时项 1 项、`LibrarySelectionTest` 5 项、`RecordingRenameTest` 6 项、`AppLaunchActionTest` 3 项、`RecordingLibraryTest` 英文分组 1 项），`:app:testDebugUnitTest` 与 `:app:assembleDebug` 通过。
+- [x] 横屏 / 平板自适应布局：可用宽度 ≥ 600dp 时首页左右双栏、录屏库 2 列（≥ 960dp 为 3 列）网格并限制内容区最大宽度，应用内播放器弹窗限制最大宽度并支持滚动；新增 `AdaptiveLayout` 与 `AdaptiveLayoutTest` 3 项。
+- [x] 单元测试增至 12 个测试类共 66 项（新增 `RecordingSettingsCodecTest` 倒计时项 1 项、`LibrarySelectionTest` 5 项、`RecordingRenameTest` 6 项、`AppLaunchActionTest` 3 项、`RecordingLibraryTest` 英文分组 1 项、`AdaptiveLayoutTest` 3 项），`:app:testDebugUnitTest` 与 `:app:assembleDebug` 通过。
 - [x] 桌面快捷方式与快捷设置磁贴：长按图标快捷方式「开始录屏」/「我的录屏」，快捷设置磁贴显示录制状态并在录制中一键停止、空闲时打开应用进入录屏流程。
 
 ## 降级项
@@ -43,6 +44,7 @@
 - 「我的录屏」重命名弹窗、输入校验、Android 10+ MediaStore 改名与 Android 9 及以下文件改名后列表刷新；重命名后按专用目录查询的兼容性（含旧版目录中非 `录屏_` 前缀的 mp4 是否被列出）。
 - 桌面小组件：添加到桌面的实际显示与深 / 浅色配色、点击开始 / 停止按钮的跳转与刷新、Android 12+ 小组件圆角裁剪、系统桌面重启后状态同步。
 - 英文界面：系统切换为英文后的实际排版（长文案换行 / 截断）、分组日期格式、通知与磁贴文案，以及系统语言切换后的界面刷新。
+- 横屏 / 平板自适应布局：手机横屏与平板上的首页双栏排布与内容最大宽度、录屏库 2 / 3 列网格与选区操作、播放弹窗最大宽度与滚动，以及旋转屏幕后布局切换的实际观感。
 - 「我的录屏」应用内播放器：`VideoView` 自动播放、进度条拖动、暂停 / 继续、弹窗关闭后停止播放、竖屏录屏与不同长宽比画面的留黑显示、播放失败与「用系统播放器打开」跳转。
 - Android 14+ 单个应用录制：系统授权弹窗选择「单个应用」后，被选应用切后台时的录制表现、画面方向 / 比例适配（当前按开始时的屏幕尺寸创建 VirtualDisplay，未处理 `onCapturedContentResize` 动态缩放）以及内录音频范围。
 - 桌面快捷方式（长按图标菜单）与快捷设置磁贴：系统入口是否正常展示、快捷方式冷 / 热启动跳转、磁贴点击打开应用后自动进入录屏流程、录制中磁贴点击停止以及磁贴标签 / 状态刷新。
@@ -59,5 +61,6 @@
 - 无悬浮球、触摸指示、前置摄像头画中画、倒计时结束前自动缩小悬浮窗。
 - 「我的录屏」支持应用内播放、系统播放器打开、分享、重命名与多选批量删除，但无单条删除与倍速；无剪辑 / 裁剪 / 转 GIF / 压缩。
 - 分享依赖系统分享面板与 `FileProvider` / MediaStore Uri，未做直传或社交平台 SDK 集成。
-- 未做横屏 / 平板专用布局；界面支持简体中文与英文，暂无其他语言。
+- 界面支持简体中文与英文，暂无其他语言。
+- 横屏 / 平板使用统一的自适应双栏 / 多列布局，未针对折叠屏悬停态、分屏小窗与超宽屏做更细的定制。
 - 音频焦点 / 来电打断 / 耳机拔出处理未细化；录制中播放声音不静音。
