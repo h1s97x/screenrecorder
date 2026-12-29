@@ -20,7 +20,7 @@
 - [x] 「我的录屏」单条删除：卡片新增「删除」胶囊与单条确认弹窗（显示文件名），复用批量删除流程；操作胶囊在窄屏 / 多列网格下自动换行，新增 `AppIcon.DELETE` 图标。
 - [x] 「我的录屏」应用内播放器倍速：播放弹窗新增倍速按钮，循环切换 1x / 1.5x / 2x，通过 `MediaPlayer.playbackParams` 实时变速，不支持的设备自动忽略。
 - [x] 健壮性修复：权限永久拒绝记录持久化到 SharedPreferences（`PermissionRequestMemo` 8 项单测）、外部入口在录制中 / 倒计时中不再误触发停止、无录制时收到停止指令不再误报错误、Android 9 及以下目录扫描逐文件容错、音频初始化中途失败释放已创建的 AudioRecord / MediaCodec。
-- [x] 单元测试增至 14 个测试类共 82 项（新增 `PermissionRequestMemoTest` 8 项、`ScreenRecorderControllerTest` 8 项），`:app:testDebugUnitTest` 与 `:app:assembleDebug` 通过。
+- [x] 单元测试增至 14 个测试类共 141 项（在 11 个纯逻辑测试类上补齐边界 / 异常 / 空态 / 状态恢复用例 59 项，另有 `PermissionRequestMemoTest` 8 项、`ScreenRecorderControllerTest` 8 项），`:app:testDebugUnitTest` 与 `:app:assembleDebug` 通过。
 - [x] 桌面快捷方式与快捷设置磁贴：长按图标快捷方式「开始录屏」/「我的录屏」，快捷设置磁贴显示录制状态并在录制中一键停止、空闲时打开应用进入录屏流程。
 
 ## 降级项
