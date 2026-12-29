@@ -4,6 +4,13 @@ All notable changes to ScreenRecorder will be documented in this file.
 
 The format is based on Keep a Changelog.
 
+## [Unreleased]
+
+### Added
+
+- 倒计时时长可选：录制参数新增「倒计时」档位（3 秒 / 5 秒 / 10 秒，默认 3 秒），持久化到设置并在倒计时遮罩与录制启动前生效；「开始录屏」提示文案改为通用描述。
+- 「我的录屏」多选批量删除：新增管理模式（顶栏「管理」进入，卡片点击勾选、全选 / 取消全选、已选计数、底部「删除所选」按钮与二次确认弹窗）；Android 11+ 通过 `MediaStore.createDeleteRequest` 弹出系统删除确认后执行，Android 10 及以下与旧版目录文件直接删除并触发 `MediaScanner`；删除后自动刷新列表并提示删除数量 / 失败 / 已取消；领域层新增 `LibrarySelection` 与 `LibraryDeleteResult`，单测新增 `LibrarySelectionTest` 5 项。
+
 ## [0.0.1] - 2026-12-29
 
 ### 变更

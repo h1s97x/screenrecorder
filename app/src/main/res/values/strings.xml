@@ -9,7 +9,7 @@
     <string name="status_countdown">倒计时</string>
     <string name="status_recording">正在录屏</string>
     <string name="status_saving">正在保存</string>
-    <string name="hint_idle">点击下方按钮开始录屏，先弹出系统投屏授权，再 3 秒倒计时</string>
+    <string name="hint_idle">点击下方按钮开始录屏，先弹出系统投屏授权，再经过倒计时开始录制</string>
     <string name="hint_countdown">即将开始录屏，请切换到要录制的画面</string>
     <string name="hint_recording">正在录屏，切到后台或熄屏也会继续</string>
     <string name="hint_saving">正在保存视频到相册，请稍候</string>
@@ -41,6 +41,19 @@
     <string name="library_action_start">开始录屏</string>
     <string name="library_back">返回</string>
     <string name="library_refresh">刷新</string>
+    <string name="library_manage">管理</string>
+    <string name="library_manage_hint">点击录屏卡片选择要删除的项目</string>
+    <string name="library_selected_count">已选 %1$d 个</string>
+    <string name="library_select_all">全选</string>
+    <string name="library_clear_selection">取消全选</string>
+    <string name="library_select_item">选择此录屏</string>
+    <string name="library_delete_selected">删除所选（%1$d）</string>
+    <string name="library_delete_dialog_title">删除录屏</string>
+    <string name="library_delete_dialog_body">将从相册永久删除所选 %1$d 个录屏，此操作不可恢复。</string>
+    <string name="library_delete_confirm">删除</string>
+    <string name="library_delete_done">已删除 %1$d 个录屏</string>
+    <string name="library_delete_failed">删除失败，请重试</string>
+    <string name="library_delete_cancelled">已取消删除</string>
     <string name="snackbar_play_failed">没有可用的视频播放器</string>
 
     <!-- 倒计时 -->
@@ -55,6 +68,8 @@
     <string name="settings_frame_rate">帧率</string>
     <string name="settings_bitrate">码率</string>
     <string name="settings_audio">声音来源</string>
+    <string name="settings_countdown">倒计时</string>
+    <string name="countdown_value">%1$d 秒</string>
     <string name="resolution_native">原始</string>
     <string name="resolution_1080p">1080P</string>
     <string name="resolution_720p">720P</string>

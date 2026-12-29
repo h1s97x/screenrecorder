@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -80,7 +81,9 @@ import com.zenkit.screenrecorder.domain.recording.AudioModePolicy
 import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
 import com.zenkit.screenrecorder.domain.recording.BitratePreset
 import com.zenkit.screenrecorder.domain.recording.Countdown
+import com.zenkit.screenrecorder.domain.recording.CountdownPreset
 import com.zenkit.screenrecorder.domain.recording.FrameRatePreset
+import com.zenkit.screenrecorder.domain.recording.LibraryRecording
 import com.zenkit.screenrecorder.domain.recording.RecordingConfig
 import com.zenkit.screenrecorder.domain.recording.RecordingConfigResolver
 import com.zenkit.screenrecorder.domain.recording.RecordingFormatter
@@ -112,6 +115,7 @@ private class ProjectionGrant(
     val resultCode: Int,
     val data: Intent,
     val config: RecordingConfig,
+    val countdownMs: Long,
 )
 
 private enum class HeroStatus { IDLE, COUNTDOWN, RECORDING, SAVING }
@@ -140,6 +144,7 @@ fun ScreenRecorderRoute(viewModel: RecorderViewModel, modifier: Modifier = Modif
     }
     val audioNeedsPermission = AudioModePolicy.needsAudioPermission(settings.audioMode, sdkInt)
     var pendingGrant by remember { mutableStateOf<ProjectionGrant?>(null) }
+    var pendingDelete by remember { mutableStateOf<List<LibraryRecording>?>(null) }
     var pageName by rememberSaveable { mutableStateOf(AppPage.HOME.name) }
     val page = AppPage.valueOf(pageName)
 
@@ -150,10 +155,33 @@ fun ScreenRecorderRoute(viewModel: RecorderViewModel, modifier: Modifier = Modif
         }
     }
 
+    fun runDelete(targets: List<LibraryRecording>) {
+        viewModel.deleteRecordings(targets) { result ->
+            if (result.failed) {
+                showMessage(context.getString(R.string.library_delete_failed))
+            } else {
+                showMessage(context.getString(R.string.library_delete_done, result.deletedCount))
+            }
+        }
+    }
+
+    // Android 11+ 系统删除确认弹窗的回执：确认后执行删除，取消则保留
+    val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val targets = pendingDelete
+        pendingDelete = null
+        if (targets != null) {
+            if (result.resultCode == Activity.RESULT_OK) {
+                runDelete(targets)
+            } else {
+                showMessage(context.getString(R.string.library_delete_cancelled))
+            }
+        }
+    }
+
     val projectionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
         if (result.resultCode == Activity.RESULT_OK && data != null) {
-            pendingGrant = ProjectionGrant(result.resultCode, data, config)
+            pendingGrant = ProjectionGrant(result.resultCode, data, config, settings.countdown.durationMs)
         } else {
             showMessage(context.getString(R.string.snackbar_countdown_cancelled))
         }
@@ -322,6 +350,7 @@ fun ScreenRecorderRoute(viewModel: RecorderViewModel, modifier: Modifier = Modif
                                 onFrameRate = viewModel::setFrameRate,
                                 onBitrate = viewModel::setBitrate,
                                 onAudioMode = viewModel::setAudioMode,
+                                onCountdown = viewModel::setCountdown,
                             )
                         }
                         Spacer(Modifier.height(14.dp))
@@ -351,6 +380,19 @@ fun ScreenRecorderRoute(viewModel: RecorderViewModel, modifier: Modifier = Modif
                     onShare = { recording ->
                         if (!RecordingSharer.share(context, recording.id, recording.fileName)) {
                             showMessage(context.getString(R.string.snackbar_share_failed))
+                        }
+                    },
+                    onDelete = { records ->
+                        val sender = viewModel.deleteConfirmation(records)
+                        if (sender != null) {
+                            pendingDelete = records
+                            runCatching { deleteLauncher.launch(IntentSenderRequest.Builder(sender).build()) }
+                                .onFailure {
+                                    pendingDelete = null
+                                    showMessage(context.getString(R.string.library_delete_failed))
+                                }
+                        } else {
+                            runDelete(records)
                         }
                     },
                 )
@@ -393,7 +435,7 @@ private fun CountdownHost(
     onCancel: () -> Unit,
 ) {
     val startMs = remember(grant) { SystemClock.elapsedRealtime() }
-    val countdown = remember(grant) { Countdown.start(startMs, Countdown.DEFAULT_DURATION_MS) }
+    val countdown = remember(grant) { Countdown.start(startMs, grant.countdownMs) }
     var nowMs by remember(grant) { mutableLongStateOf(startMs) }
     val currentOnComplete by rememberUpdatedState(onComplete)
     LaunchedEffect(grant) {
@@ -713,6 +755,7 @@ private fun SettingsCard(
     onFrameRate: (FrameRatePreset) -> Unit,
     onBitrate: (BitratePreset) -> Unit,
     onAudioMode: (AudioSourceMode) -> Unit,
+    onCountdown: (CountdownPreset) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     ZenCard(modifier = Modifier.fillMaxWidth(), shape = RecorderCardShape) {
@@ -800,6 +843,19 @@ private fun SettingsCard(
                 Spacer(Modifier.height(10.dp))
                 InfoBanner(text = stringResource(R.string.audio_system_unsupported))
             }
+
+            Spacer(Modifier.height(14.dp))
+            SectionLabel(stringResource(R.string.settings_countdown))
+            Spacer(Modifier.height(8.dp))
+            OptionRow(
+                options = CountdownPreset.entries.map {
+                    ChipOption(it, stringResource(R.string.countdown_value, it.seconds), null)
+                },
+                selected = settings.countdown,
+                enabled = enabled,
+                haptics = haptics,
+                onSelect = onCountdown,
+            )
 
             Spacer(Modifier.height(14.dp))
             val estimate = RecordingFormatter.estimateBytesPerMinute(config.bitrateBps, config.audioMode)

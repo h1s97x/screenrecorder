@@ -30,6 +30,36 @@ data class LibraryLoadResult(
 
 enum class LibraryLoadError { QUERY_FAILED }
 
+/** 一次删除操作的结果：成功数量；任一条失败时 failed 为 true。 */
+data class LibraryDeleteResult(
+    val deletedCount: Int = 0,
+    val failed: Boolean = false,
+)
+
+/** 「我的录屏」多选管理状态：是否处于管理模式与已选录屏 ID 集合。 */
+data class LibrarySelection(
+    val active: Boolean = false,
+    val selectedIds: Set<String> = emptySet(),
+) {
+    val count: Int get() = selectedIds.size
+
+    fun enter(): LibrarySelection = copy(active = true)
+
+    fun toggle(id: String): LibrarySelection = copy(
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id,
+    )
+
+    fun selectAll(ids: List<String>): LibrarySelection = copy(selectedIds = ids.toSet())
+
+    fun clearSelected(): LibrarySelection = copy(selectedIds = emptySet())
+
+    fun exit(): LibrarySelection = LibrarySelection()
+
+    /** 列表刷新后丢弃已不存在的选中项，避免删除已消失的条目。 */
+    fun retainExisting(ids: Set<String>): LibrarySelection =
+        copy(selectedIds = selectedIds.intersect(ids))
+}
+
 /** 录屏库数据源：读取本应用保存到相册的录屏列表。 */
 interface RecordingLibrary {
     suspend fun load(): LibraryLoadResult

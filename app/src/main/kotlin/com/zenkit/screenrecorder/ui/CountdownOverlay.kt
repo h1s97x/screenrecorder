@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenkit.screenrecorder.R
 
-/** 开始前 3 秒倒计时：环形进度 + 会弹跳的大数字 + 取消按钮，覆盖整个页面。 */
+/** 开始前倒计时：环形进度 + 会弹跳的大数字 + 取消按钮，覆盖整个页面。 */
 @Composable
 fun CountdownOverlay(
     remainingSeconds: Int,

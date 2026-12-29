@@ -1,12 +1,16 @@
 package com.zenkit.screenrecorder.recorder
 
+import android.content.IntentSender
 import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
 import com.zenkit.screenrecorder.domain.recording.AudioModePolicy
 import com.zenkit.screenrecorder.domain.recording.BitratePreset
+import com.zenkit.screenrecorder.domain.recording.CountdownPreset
 import com.zenkit.screenrecorder.domain.recording.FrameRatePreset
+import com.zenkit.screenrecorder.data.RecordingLibraryAdmin
+import com.zenkit.screenrecorder.domain.recording.LibraryDeleteResult
 import com.zenkit.screenrecorder.domain.recording.LibraryLoadError
 import com.zenkit.screenrecorder.domain.recording.LibraryLoadResult
 import com.zenkit.screenrecorder.domain.recording.LibraryRecording
@@ -68,6 +72,25 @@ class RecorderViewModel(
         }
     }
 
+    /** Android 11+ 删除相册录屏需要系统确认弹窗时返回令牌；否则返回 null。 */
+    fun deleteConfirmation(records: List<LibraryRecording>): IntentSender? =
+        (recordingLibrary as? RecordingLibraryAdmin)?.deleteConfirmation(records)
+
+    /** 删除指定录屏并在完成后刷新列表；结果通过 [onResult] 回到调用方。 */
+    fun deleteRecordings(
+        records: List<LibraryRecording>,
+        onResult: (LibraryDeleteResult) -> Unit,
+    ) {
+        if (records.isEmpty()) return
+        viewModelScope.launch {
+            val result = runCatching {
+                (recordingLibrary as? RecordingLibraryAdmin)?.delete(records)
+            }.getOrNull() ?: LibraryDeleteResult(failed = true)
+            refreshLibrary()
+            onResult(result)
+        }
+    }
+
     fun setResolution(preset: ResolutionPreset) = update { it.copy(resolution = preset) }
 
     fun setFrameRate(preset: FrameRatePreset) = update { it.copy(frameRate = preset) }
@@ -75,6 +98,8 @@ class RecorderViewModel(
     fun setBitrate(preset: BitratePreset) = update { it.copy(bitrate = preset) }
 
     fun setAudioMode(mode: AudioSourceMode) = update { it.copy(audioMode = mode) }
+
+    fun setCountdown(preset: CountdownPreset) = update { it.copy(countdown = preset) }
 
     fun dismissProjectionGuide() = update { it.copy(projectionGuideDismissed = true) }
 

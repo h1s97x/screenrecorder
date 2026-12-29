@@ -8,12 +8,17 @@ import android.util.LruCache
 import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +31,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -34,10 +40,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,14 +62,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zenkit.screenrecorder.R
 import com.zenkit.screenrecorder.domain.recording.LibraryRecording
+import com.zenkit.screenrecorder.domain.recording.LibrarySelection
 import com.zenkit.screenrecorder.domain.recording.RecordingFormatter
 import com.zenkit.screenrecorder.domain.recording.RecordingLibraryGrouper
 import com.zenkit.screenrecorder.recorder.LibraryUiState
 import com.zenkit.screenrecorder.ui.theme.RecorderCardShape
+import com.zenkit.screenrecorder.ui.theme.RecorderLargeShape
 import com.zenkit.screenrecorder.ui.theme.RecorderMotion
 import com.zenkit.screenrecorder.ui.theme.RecorderPillShape
 import com.zenkit.screenrecorder.ui.theme.RecorderTileShape
@@ -72,7 +83,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * 「我的录屏」页面：按自然日分组展示相册里本应用保存的录屏，
- * 覆盖加载骨架屏、空态（还没有录屏）、错误重试与列表错峰入场。
+ * 覆盖加载骨架屏、空态（还没有录屏）、错误重试、列表错峰入场与多选批量删除。
  */
 @Composable
 fun LibraryScreen(
@@ -82,10 +93,24 @@ fun LibraryScreen(
     onStartRecording: () -> Unit,
     onPlay: (LibraryRecording) -> Unit,
     onShare: (LibraryRecording) -> Unit,
+    onDelete: (List<LibraryRecording>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BackHandler(onBack = onBack)
     val palette = recorderPalette
+    var selection by remember { mutableStateOf(LibrarySelection()) }
+    var pendingConfirm by remember { mutableStateOf<List<LibraryRecording>?>(null) }
+
+    // 列表刷新后丢弃已不存在的选中项；列表清空时退出管理模式
+    LaunchedEffect(state.items) {
+        val existing = state.items.map { it.id }.toSet()
+        selection = selection.retainExisting(existing)
+        if (selection.active && existing.isEmpty()) selection = selection.exit()
+    }
+
+    BackHandler {
+        if (selection.active) selection = selection.exit() else onBack()
+    }
+
     Box(modifier.fillMaxSize().background(tonalPageBrush())) {
         Column(
             modifier = Modifier
@@ -94,7 +119,27 @@ fun LibraryScreen(
                 .padding(horizontal = 20.dp),
         ) {
             Spacer(Modifier.height(12.dp))
-            LibraryTopBar(state = state, onBack = onBack, onRefresh = onRetry)
+            if (selection.active) {
+                SelectionTopBar(
+                    selection = selection,
+                    allSelected = state.items.isNotEmpty() && selection.count == state.items.size,
+                    onClose = { selection = selection.exit() },
+                    onToggleAll = {
+                        selection = if (state.items.isNotEmpty() && selection.count == state.items.size) {
+                            selection.clearSelected()
+                        } else {
+                            selection.selectAll(state.items.map { it.id })
+                        }
+                    },
+                )
+            } else {
+                LibraryTopBar(
+                    state = state,
+                    onBack = onBack,
+                    onRefresh = onRetry,
+                    onManage = { if (state.items.isNotEmpty()) selection = selection.enter() },
+                )
+            }
             Spacer(Modifier.height(14.dp))
             when {
                 state.loading && state.items.isEmpty() -> LibrarySkeleton(Modifier.fillMaxSize())
@@ -127,12 +172,74 @@ fun LibraryScreen(
                 }
                 else -> LibraryList(
                     state = state,
+                    selection = selection,
                     onPlay = onPlay,
                     onShare = onShare,
+                    onToggle = { id -> selection = selection.toggle(id) },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
+
+        AnimatedVisibility(
+            visible = selection.active && state.items.isNotEmpty(),
+            enter = fadeIn(RecorderMotion.mediumTween()) + slideInVertically(RecorderMotion.enterTween()) { it },
+            exit = fadeOut(RecorderMotion.fastTween()) + slideOutVertically(RecorderMotion.mediumTween()) { it },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            DeleteBar(
+                count = selection.count,
+                onDelete = {
+                    pendingConfirm = state.items.filter { it.id in selection.selectedIds }
+                },
+            )
+        }
+    }
+
+    val confirmTargets = pendingConfirm
+    if (confirmTargets != null) {
+        AlertDialog(
+            onDismissRequest = { pendingConfirm = null },
+            shape = RecorderLargeShape,
+            containerColor = palette.surface,
+            titleContentColor = palette.text,
+            textContentColor = palette.muted,
+            title = {
+                Text(
+                    text = stringResource(R.string.library_delete_dialog_title),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.library_delete_dialog_body, confirmTargets.size),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingConfirm = null
+                        selection = selection.exit()
+                        onDelete(confirmTargets)
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.library_delete_confirm),
+                        color = palette.danger,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingConfirm = null }) {
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        color = palette.muted,
+                    )
+                }
+            },
+        )
     }
 }
 
@@ -141,6 +248,7 @@ private fun LibraryTopBar(
     state: LibraryUiState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
+    onManage: () -> Unit,
 ) {
     val palette = recorderPalette
     val subtitle = when {
@@ -178,15 +286,133 @@ private fun LibraryTopBar(
                 )
             }
         }
-        if (state.loading) {
-            CircleLoadingBadge()
-        } else {
-            RoundIconButton(
-                icon = AppIcon.REFRESH,
-                contentDescription = stringResource(R.string.library_refresh),
-                onClick = onRefresh,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (state.items.isNotEmpty() && !state.loading) {
+                TextPillButton(
+                    text = stringResource(R.string.library_manage),
+                    primary = false,
+                    onClick = onManage,
+                )
+            }
+            if (state.loading) {
+                CircleLoadingBadge()
+            } else {
+                RoundIconButton(
+                    icon = AppIcon.REFRESH,
+                    contentDescription = stringResource(R.string.library_refresh),
+                    onClick = onRefresh,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionTopBar(
+    selection: LibrarySelection,
+    allSelected: Boolean,
+    onClose: () -> Unit,
+    onToggleAll: () -> Unit,
+) {
+    val palette = recorderPalette
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RoundIconButton(
+            icon = AppIcon.CLOSE,
+            contentDescription = stringResource(R.string.action_cancel),
+            onClick = onClose,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.library_selected_count, selection.count),
+                style = MaterialTheme.typography.titleLarge,
+                color = palette.text,
+            )
+            Text(
+                text = stringResource(R.string.library_manage_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.muted,
             )
         }
+        TextPillButton(
+            text = if (allSelected) {
+                stringResource(R.string.library_clear_selection)
+            } else {
+                stringResource(R.string.library_select_all)
+            },
+            primary = true,
+            onClick = onToggleAll,
+        )
+    }
+}
+
+@Composable
+private fun TextPillButton(
+    text: String,
+    primary: Boolean,
+    onClick: () -> Unit,
+) {
+    val palette = recorderPalette
+    val interaction = remember { MutableInteractionSource() }
+    val container = if (primary) palette.accentSoft else palette.surface
+    val content = if (primary) palette.onAccentSoft else palette.text
+    Surface(
+        modifier = Modifier
+            .pressScale(interaction, 0.92f)
+            .clip(RecorderPillShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        shape = RecorderPillShape,
+        color = container,
+        contentColor = content,
+        border = subtleCardBorder(),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = content,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun DeleteBar(
+    count: Int,
+    onDelete: () -> Unit,
+) {
+    val palette = recorderPalette
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        shape = RecorderLargeShape,
+        color = palette.surface,
+        border = subtleCardBorder(),
+        shadowElevation = 0.dp,
+    ) {
+        PrimaryActionButton(
+            text = stringResource(R.string.library_delete_selected, count),
+            onClick = onDelete,
+            icon = AppIcon.CLOSE,
+            enabled = count > 0,
+            containerColor = palette.danger,
+            contentColor = Color.White,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+        )
     }
 }
 
@@ -268,8 +494,10 @@ private fun LibrarySkeleton(modifier: Modifier = Modifier) {
 @Composable
 private fun LibraryList(
     state: LibraryUiState,
+    selection: LibrarySelection,
     onPlay: (LibraryRecording) -> Unit,
     onShare: (LibraryRecording) -> Unit,
+    onToggle: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val nowMs = remember(state.items) { System.currentTimeMillis() }
@@ -278,7 +506,7 @@ private fun LibraryList(
     }
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(bottom = 28.dp),
+        contentPadding = PaddingValues(bottom = if (selection.active) 116.dp else 28.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         sections.forEachIndexed { sectionIndex, section ->
@@ -296,7 +524,10 @@ private fun LibraryList(
                 StaggerReveal(index = index) {
                     LibraryRow(
                         recording = item,
+                        selectionActive = selection.active,
+                        selected = item.id in selection.selectedIds,
                         onPlay = { onPlay(item) },
+                        onToggle = { onToggle(item.id) },
                         onShare = { onShare(item) },
                     )
                 }
@@ -331,12 +562,16 @@ private fun LibrarySectionHeader(title: String, count: Int, isFirst: Boolean) {
 @Composable
 private fun LibraryRow(
     recording: LibraryRecording,
+    selectionActive: Boolean,
+    selected: Boolean,
     onPlay: () -> Unit,
+    onToggle: () -> Unit,
     onShare: () -> Unit,
 ) {
     val palette = recorderPalette
     val interaction = remember { MutableInteractionSource() }
     val playLabel = stringResource(R.string.library_action_play)
+    val selectLabel = stringResource(R.string.library_select_item)
     ZenCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -346,10 +581,11 @@ private fun LibraryRow(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
                 role = Role.Button,
-                onClickLabel = playLabel,
-                onClick = onPlay,
+                onClickLabel = if (selectionActive) selectLabel else playLabel,
+                onClick = if (selectionActive) onToggle else onPlay,
             ),
         shape = RecorderCardShape,
+        border = if (selected) BorderStroke(1.5.dp, palette.accent) else subtleCardBorder(),
     ) {
         Row(
             modifier = Modifier
@@ -357,7 +593,11 @@ private fun LibraryRow(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RecordingThumbnail(recording)
+            RecordingThumbnail(
+                recording = recording,
+                selectionActive = selectionActive,
+                selected = selected,
+            )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -375,20 +615,22 @@ private fun LibraryRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RowActionPill(
-                        text = playLabel,
-                        icon = AppIcon.PLAY,
-                        primary = true,
-                        onClick = onPlay,
-                    )
-                    RowActionPill(
-                        text = stringResource(R.string.action_share),
-                        icon = AppIcon.SHARE,
-                        primary = false,
-                        onClick = onShare,
-                    )
+                if (!selectionActive) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RowActionPill(
+                            text = playLabel,
+                            icon = AppIcon.PLAY,
+                            primary = true,
+                            onClick = onPlay,
+                        )
+                        RowActionPill(
+                            text = stringResource(R.string.action_share),
+                            icon = AppIcon.SHARE,
+                            primary = false,
+                            onClick = onShare,
+                        )
+                    }
                 }
             }
         }
@@ -396,7 +638,11 @@ private fun LibraryRow(
 }
 
 @Composable
-private fun RecordingThumbnail(recording: LibraryRecording) {
+private fun RecordingThumbnail(
+    recording: LibraryRecording,
+    selectionActive: Boolean,
+    selected: Boolean,
+) {
     val palette = recorderPalette
     val context = LocalContext.current
     var image by remember(recording.id) { mutableStateOf<ImageBitmap?>(null) }
@@ -421,6 +667,14 @@ private fun RecordingThumbnail(recording: LibraryRecording) {
         } else {
             AppIconImage(AppIcon.LIBRARY, Modifier.size(26.dp), palette.muted)
         }
+        if (selectionActive) {
+            SelectionBadge(
+                selected = selected,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(5.dp),
+            )
+        }
         if (recording.durationMs > 0L) {
             Surface(
                 modifier = Modifier
@@ -438,6 +692,29 @@ private fun RecordingThumbnail(recording: LibraryRecording) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SelectionBadge(selected: Boolean, modifier: Modifier = Modifier) {
+    val palette = recorderPalette
+    if (selected) {
+        Box(
+            modifier = modifier
+                .size(22.dp)
+                .background(palette.accent, CircleShape)
+                .border(1.5.dp, Color.White, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppIconImage(AppIcon.CHECK, Modifier.size(12.dp), palette.onAccent)
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .size(22.dp)
+                .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                .border(1.5.dp, Color.White, CircleShape),
+        )
     }
 }
 
@@ -501,6 +778,6 @@ private object RecordingThumbnails {
         }.getOrNull()?.also { cache.put(uri, it) }
     }
 
-    private const val THUMB_WIDTH = 360
-    private const val THUMB_HEIGHT = 200
+    const val THUMB_WIDTH = 360
+    const val THUMB_HEIGHT = 200
 }

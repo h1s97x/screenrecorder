@@ -2,7 +2,7 @@ package com.zenkit.screenrecorder.domain.recording
 
 import kotlin.math.ceil
 
-/** 开始录屏前的 3-2-1 倒计时，纯时间计算，便于 UI 驱动动画与单测。 */
+/** 开始录屏前的倒计时（默认 3-2-1，可配置时长），纯时间计算，便于 UI 驱动动画与单测。 */
 class Countdown private constructor(
     private val startedAtMs: Long,
     val durationMs: Long,

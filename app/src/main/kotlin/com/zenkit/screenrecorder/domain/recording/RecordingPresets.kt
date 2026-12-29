@@ -44,6 +44,19 @@ enum class AudioSourceMode(val key: String) {
     }
 }
 
+/** 开始录屏前的倒计时时长档位。 */
+enum class CountdownPreset(val key: String, val seconds: Int) {
+    THREE("3", 3),
+    FIVE("5", 5),
+    TEN("10", 10);
+
+    val durationMs: Long get() = seconds * 1_000L
+
+    companion object {
+        fun fromKey(key: String?): CountdownPreset? = entries.firstOrNull { it.key == key }
+    }
+}
+
 data class VideoSize(val width: Int, val height: Int)
 
 object VideoSizeCalculator {

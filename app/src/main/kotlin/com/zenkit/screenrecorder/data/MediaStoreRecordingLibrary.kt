@@ -2,10 +2,14 @@ package com.zenkit.screenrecorder.data
 
 import android.content.ContentUris
 import android.content.Context
+import android.content.IntentSender
+import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import com.zenkit.screenrecorder.domain.recording.LibraryDeleteResult
 import com.zenkit.screenrecorder.domain.recording.LibraryLoadError
 import com.zenkit.screenrecorder.domain.recording.LibraryLoadResult
 import com.zenkit.screenrecorder.domain.recording.LibraryRecording
@@ -15,11 +19,20 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** 录屏库的删除能力：Android 11+ 删除相册条目需要先经系统弹窗确认。 */
+interface RecordingLibraryAdmin {
+    /** 需要系统确认时返回确认弹窗令牌；Android 10 及以下或仅旧版文件时返回 null，可直接 [delete]。 */
+    fun deleteConfirmation(records: List<LibraryRecording>): IntentSender?
+
+    /** 执行删除（Android 11+ 须在用户确认通过后调用）；单条失败不中断其余条目。 */
+    suspend fun delete(records: List<LibraryRecording>): LibraryDeleteResult
+}
+
 /**
  * 从相册读取本应用保存的录屏：Android 10+ 查询 MediaStore（同名目录 + `录屏_` 前缀），
  * Android 9 及以下列出公共 Movies/ScreenRecorder 目录并经 FileProvider 生成 Uri。
  */
-class MediaStoreRecordingLibrary(private val context: Context) : RecordingLibrary {
+class MediaStoreRecordingLibrary(private val context: Context) : RecordingLibrary, RecordingLibraryAdmin {
 
     override suspend fun load(): LibraryLoadResult = withContext(Dispatchers.IO) {
         try {
@@ -32,6 +45,54 @@ class MediaStoreRecordingLibrary(private val context: Context) : RecordingLibrar
         } catch (t: Throwable) {
             LibraryLoadResult(error = LibraryLoadError.QUERY_FAILED)
         }
+    }
+
+    override fun deleteConfirmation(records: List<LibraryRecording>): IntentSender? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val uris = records.mapNotNull { record ->
+            val uri = Uri.parse(record.id)
+            if (uri.authority == MediaStore.AUTHORITY) uri else null
+        }
+        if (uris.isEmpty()) return null
+        return runCatching { MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender }
+            .getOrNull()
+    }
+
+    override suspend fun delete(records: List<LibraryRecording>): LibraryDeleteResult = withContext(Dispatchers.IO) {
+        if (records.isEmpty()) return@withContext LibraryDeleteResult()
+        var deleted = 0
+        var failed = false
+        records.forEach { record ->
+            val ok = runCatching { deleteOne(record) }.getOrDefault(false)
+            if (ok) deleted++ else failed = true
+        }
+        LibraryDeleteResult(deletedCount = deleted, failed = failed)
+    }
+
+    private fun deleteOne(record: LibraryRecording): Boolean {
+        val uri = Uri.parse(record.id)
+        return if (uri.authority == MediaStore.AUTHORITY) {
+            context.contentResolver.delete(uri, null, null) > 0
+        } else {
+            val file = legacyFile(record.fileName) ?: return false
+            if (!file.isFile || !file.delete()) return false
+            runCatching { MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), null, null) }
+            true
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun legacyFile(fileName: String): File? {
+        if (!fileName.startsWith(RecordingNaming.FILE_PREFIX) || !fileName.endsWith(RecordingNaming.EXTENSION)) {
+            return null
+        }
+        return File(
+            File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                AndroidMediaStoreVideoSaver.FOLDER,
+            ),
+            fileName,
+        )
     }
 
     private fun loadMediaStore(): List<LibraryRecording> {
