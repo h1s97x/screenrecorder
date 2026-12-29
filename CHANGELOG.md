@@ -8,6 +8,7 @@ The format is based on Keep a Changelog.
 
 ### Added
 
+- 横屏 / 平板自适应布局：可用宽度 ≥ 600dp 时首页改为左右双栏（左栏录制主卡片与录屏库入口，右栏录制参数与使用引导）并限制内容区最大宽度；「我的录屏」改为 2 列（≥ 960dp 为 3 列）网格并限制最大宽度；应用内播放器弹窗限制最大宽度、高度不足时可滚动；新增 `AdaptiveLayout` 与 `AdaptiveLayoutTest` 3 项。
 - 桌面小组件：新增 `ScreenRecorderWidgetProvider` 与 2×2 小组件布局（浅 / 深色配色），显示当前录制状态并提供主按钮——空闲时点击打开应用进入录屏流程，录制中点击直接停止并保存；`ScreenRecorderApplication` 监听录制状态自动刷新桌面上的全部小组件。
 - 英文界面：新增 `values-en/strings.xml` 覆盖全部界面文案、通知、快捷方式与快捷设置磁贴，系统语言为英文时自动切换；录屏库分组标题（今天 / 昨天）与日期格式随语言本地化（英文 Today / Yesterday、MMM d / MMM d, yyyy），单测新增英文分组用例 1 项。
 - 「我的录屏」应用内播放器：点击卡片或「播放」改为在应用内弹窗播放（系统 `VideoView` + `MediaController`，自动开始、可拖动进度与暂停 / 继续），弹窗标题显示文件名、时长与大小；播放失败给出提示，并可一键改用系统播放器打开。

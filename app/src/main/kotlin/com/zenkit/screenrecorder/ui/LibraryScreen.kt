@@ -36,9 +36,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -107,6 +110,8 @@ fun LibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     val palette = recorderPalette
+    val widthDp = LocalConfiguration.current.screenWidthDp
+    val columns = remember(widthDp) { AdaptiveLayout.libraryColumns(widthDp) }
     var selection by remember { mutableStateOf(LibrarySelection()) }
     var pendingConfirm by remember { mutableStateOf<List<LibraryRecording>?>(null) }
     var renameTarget by remember { mutableStateOf<LibraryRecording?>(null) }
@@ -130,71 +135,86 @@ fun LibraryScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(12.dp))
-            if (selection.active) {
-                SelectionTopBar(
-                    selection = selection,
-                    allSelected = state.items.isNotEmpty() && selection.count == state.items.size,
-                    onClose = { selection = selection.exit() },
-                    onToggleAll = {
-                        selection = if (state.items.isNotEmpty() && selection.count == state.items.size) {
-                            selection.clearSelected()
-                        } else {
-                            selection.selectAll(state.items.map { it.id })
-                        }
-                    },
-                )
-            } else {
-                LibraryTopBar(
-                    state = state,
-                    onBack = onBack,
-                    onRefresh = onRetry,
-                    onManage = { if (state.items.isNotEmpty()) selection = selection.enter() },
-                )
+            Box(
+                modifier = Modifier
+                    .widthIn(max = AdaptiveLayout.LIBRARY_CONTENT_MAX_WIDTH_DP.dp)
+                    .fillMaxWidth(),
+            ) {
+                if (selection.active) {
+                    SelectionTopBar(
+                        selection = selection,
+                        allSelected = state.items.isNotEmpty() && selection.count == state.items.size,
+                        onClose = { selection = selection.exit() },
+                        onToggleAll = {
+                            selection = if (state.items.isNotEmpty() && selection.count == state.items.size) {
+                                selection.clearSelected()
+                            } else {
+                                selection.selectAll(state.items.map { it.id })
+                            }
+                        },
+                    )
+                } else {
+                    LibraryTopBar(
+                        state = state,
+                        onBack = onBack,
+                        onRefresh = onRetry,
+                        onManage = { if (state.items.isNotEmpty()) selection = selection.enter() },
+                    )
+                }
             }
             Spacer(Modifier.height(14.dp))
-            when {
-                state.loading && state.items.isEmpty() -> LibrarySkeleton(Modifier.fillMaxSize())
-                state.error != null && state.items.isEmpty() -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    EmptyState(
-                        icon = AppIcon.WARNING,
-                        title = stringResource(R.string.library_error_title),
-                        body = stringResource(R.string.library_error_body),
-                        actionText = stringResource(R.string.library_action_retry),
-                        onAction = onRetry,
-                        actionIcon = AppIcon.REFRESH,
-                        accent = palette.danger,
+            Box(
+                modifier = Modifier
+                    .widthIn(max = AdaptiveLayout.LIBRARY_CONTENT_MAX_WIDTH_DP.dp)
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                when {
+                    state.loading && state.items.isEmpty() -> LibrarySkeleton(Modifier.fillMaxSize())
+                    state.error != null && state.items.isEmpty() -> Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EmptyState(
+                            icon = AppIcon.WARNING,
+                            title = stringResource(R.string.library_error_title),
+                            body = stringResource(R.string.library_error_body),
+                            actionText = stringResource(R.string.library_action_retry),
+                            onAction = onRetry,
+                            actionIcon = AppIcon.REFRESH,
+                            accent = palette.danger,
+                        )
+                    }
+                    state.items.isEmpty() -> Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EmptyState(
+                            icon = AppIcon.LIBRARY,
+                            title = stringResource(R.string.library_empty_title),
+                            body = stringResource(R.string.library_empty_body),
+                            actionText = stringResource(R.string.library_action_start),
+                            onAction = onStartRecording,
+                            actionIcon = AppIcon.RECORD,
+                        )
+                    }
+                    else -> LibraryList(
+                        state = state,
+                        selection = selection,
+                        columns = columns,
+                        onPlay = { recording -> playerTarget = recording },
+                        onShare = onShare,
+                        onRename = { recording ->
+                            renameInput = RecordingRename.displayName(recording.fileName)
+                            renameTarget = recording
+                        },
+                        onToggle = { id -> selection = selection.toggle(id) },
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
-                state.items.isEmpty() -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    EmptyState(
-                        icon = AppIcon.LIBRARY,
-                        title = stringResource(R.string.library_empty_title),
-                        body = stringResource(R.string.library_empty_body),
-                        actionText = stringResource(R.string.library_action_start),
-                        onAction = onStartRecording,
-                        actionIcon = AppIcon.RECORD,
-                    )
-                }
-                else -> LibraryList(
-                    state = state,
-                    selection = selection,
-                    onPlay = { recording -> playerTarget = recording },
-                    onShare = onShare,
-                    onRename = { recording ->
-                        renameInput = RecordingRename.displayName(recording.fileName)
-                        renameTarget = recording
-                    },
-                    onToggle = { id -> selection = selection.toggle(id) },
-                    modifier = Modifier.fillMaxSize(),
-                )
             }
         }
 
@@ -604,6 +624,7 @@ private fun LibrarySkeleton(modifier: Modifier = Modifier) {
 private fun LibraryList(
     state: LibraryUiState,
     selection: LibrarySelection,
+    columns: Int,
     onPlay: (LibraryRecording) -> Unit,
     onShare: (LibraryRecording) -> Unit,
     onRename: (LibraryRecording) -> Unit,
@@ -623,13 +644,18 @@ private fun LibraryList(
             locale = locale,
         )
     }
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
         modifier = modifier,
         contentPadding = PaddingValues(bottom = if (selection.active) 116.dp else 28.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         sections.forEachIndexed { sectionIndex, section ->
-            item(key = "section-$sectionIndex-${section.title}") {
+            item(
+                key = "section-$sectionIndex-${section.title}",
+                span = { GridItemSpan(maxLineSpan) },
+            ) {
                 LibrarySectionHeader(
                     title = section.title,
                     count = section.items.size,

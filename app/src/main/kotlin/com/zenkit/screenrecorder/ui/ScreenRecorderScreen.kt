@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -96,6 +97,7 @@ import com.zenkit.screenrecorder.recorder.RecordingError
 import com.zenkit.screenrecorder.recorder.RecordingStatus
 import com.zenkit.screenrecorder.recorder.RecordingWarning
 import com.zenkit.screenrecorder.recorder.SavedRecording
+import com.zenkit.screenrecorder.recorder.ScreenRecorderUiState
 import com.zenkit.screenrecorder.recorder.ScreenRecordingService
 import com.zenkit.screenrecorder.ui.theme.RecorderCardShape
 import com.zenkit.screenrecorder.ui.theme.RecorderHeroShape
@@ -290,8 +292,6 @@ fun ScreenRecorderRoute(
             onPrimaryClick()
         }
     }
-    val configEditable = heroStatus == HeroStatus.IDLE
-
     var lastSaved by remember { mutableStateOf<SavedRecording?>(null) }
     LaunchedEffect(state.saved) {
         state.saved?.let { lastSaved = it }
@@ -321,87 +321,35 @@ fun ScreenRecorderRoute(
             modifier = Modifier.fillMaxSize(),
         ) { target ->
             when (target) {
-                AppPage.HOME -> Box(Modifier.fillMaxSize().background(tonalPageBrush())) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .windowInsetsPadding(WindowInsets.safeDrawing)
-                            .padding(horizontal = 20.dp),
-                    ) {
-                        Spacer(Modifier.height(12.dp))
-                        StaggerReveal(index = 0, modifier = Modifier.fillMaxWidth()) { HeaderBlock() }
-                        Spacer(Modifier.height(18.dp))
-                        StaggerReveal(index = 1, modifier = Modifier.fillMaxWidth()) {
-                            HeroCard(
-                                status = heroStatus,
-                                elapsedMs = state.elapsedMs,
-                                configSummary = configSummary(config, settings.audioMode, sdkInt),
-                                onPrimaryClick = onPrimaryClick,
-                            )
+                AppPage.HOME -> HomeContent(
+                    wide = rememberWideLayout(),
+                    state = state,
+                    heroStatus = heroStatus,
+                    config = config,
+                    settings = settings,
+                    permissions = permissions,
+                    sdkInt = sdkInt,
+                    audioNeedsPermission = audioNeedsPermission,
+                    lastSaved = lastSaved,
+                    onPrimaryClick = onPrimaryClick,
+                    onOpenLibrary = {
+                        haptics.tick()
+                        pageName = AppPage.LIBRARY.name
+                    },
+                    onShareSaved = { saved ->
+                        if (!RecordingSharer.share(context, saved)) {
+                            showMessage(context.getString(R.string.snackbar_share_failed))
                         }
-                        AnimatedVisibility(
-                            visible = state.saved != null,
-                            enter = fadeIn(RecorderMotion.mediumTween()) +
-                                slideInVertically(RecorderMotion.enterTween()) { it / 3 } +
-                                expandVertically(RecorderMotion.enterTween()),
-                            exit = fadeOut(RecorderMotion.fastTween()) + shrinkVertically(RecorderMotion.mediumTween()),
-                        ) {
-                            lastSaved?.let { saved ->
-                                Column {
-                                    Spacer(Modifier.height(14.dp))
-                                    StaggerReveal(index = 2, modifier = Modifier.fillMaxWidth()) {
-                                        SavedCard(
-                                            saved = saved,
-                                            onShare = {
-                                                if (!RecordingSharer.share(context, saved)) {
-                                                    showMessage(context.getString(R.string.snackbar_share_failed))
-                                                }
-                                            },
-                                            onDismiss = viewModel::consumeSaved,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        StaggerReveal(index = 3, modifier = Modifier.fillMaxWidth()) {
-                            LibraryEntryCard(
-                                onClick = {
-                                    haptics.tick()
-                                    pageName = AppPage.LIBRARY.name
-                                },
-                            )
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        StaggerReveal(index = 4, modifier = Modifier.fillMaxWidth()) {
-                            SettingsCard(
-                                settings = settings,
-                                config = config,
-                                enabled = configEditable,
-                                sdkInt = sdkInt,
-                                audioSystemSupported = AudioModePolicy.isSupported(AudioSourceMode.SYSTEM, sdkInt),
-                                haptics = haptics,
-                                onResolution = viewModel::setResolution,
-                                onFrameRate = viewModel::setFrameRate,
-                                onBitrate = viewModel::setBitrate,
-                                onAudioMode = viewModel::setAudioMode,
-                                onCountdown = viewModel::setCountdown,
-                            )
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        StaggerReveal(index = 5, modifier = Modifier.fillMaxWidth()) {
-                            GuideCard(
-                                settings = settings,
-                                permissions = permissions,
-                                sdkInt = sdkInt,
-                                audioNeedsPermission = audioNeedsPermission,
-                                onDismissProjection = viewModel::dismissProjectionGuide,
-                            )
-                        }
-                        Spacer(Modifier.height(28.dp))
-                    }
-                }
+                    },
+                    onDismissSaved = viewModel::consumeSaved,
+                    haptics = haptics,
+                    onResolution = viewModel::setResolution,
+                    onFrameRate = viewModel::setFrameRate,
+                    onBitrate = viewModel::setBitrate,
+                    onAudioMode = viewModel::setAudioMode,
+                    onCountdown = viewModel::setCountdown,
+                    onDismissProjection = viewModel::dismissProjectionGuide,
+                )
 
                 AppPage.LIBRARY -> LibraryScreen(
                     state = libraryState,
@@ -469,6 +417,151 @@ fun ScreenRecorderRoute(
                     }
                 },
             )
+        }
+    }
+}
+
+/**
+ * 首页内容：窄屏（手机竖屏）单列纵向排列；宽屏（手机横屏 / 平板，可用宽度 ≥ 600dp）
+ * 改为左右双栏——左栏为标题、录制主卡片、保存结果与录屏库入口，右栏为录制参数与使用引导，并限制内容区最大宽度。
+ */
+@Composable
+private fun HomeContent(
+    wide: Boolean,
+    state: ScreenRecorderUiState,
+    heroStatus: HeroStatus,
+    config: RecordingConfig,
+    settings: RecordingSettings,
+    permissions: RecorderPermissions,
+    sdkInt: Int,
+    audioNeedsPermission: Boolean,
+    lastSaved: SavedRecording?,
+    onPrimaryClick: () -> Unit,
+    onOpenLibrary: () -> Unit,
+    onShareSaved: (SavedRecording) -> Unit,
+    onDismissSaved: () -> Unit,
+    haptics: RecorderHaptics,
+    onResolution: (ResolutionPreset) -> Unit,
+    onFrameRate: (FrameRatePreset) -> Unit,
+    onBitrate: (BitratePreset) -> Unit,
+    onAudioMode: (AudioSourceMode) -> Unit,
+    onCountdown: (CountdownPreset) -> Unit,
+    onDismissProjection: () -> Unit,
+) {
+    val configEditable = heroStatus == HeroStatus.IDLE
+    val headerSection: @Composable () -> Unit = {
+        StaggerReveal(index = 0, modifier = Modifier.fillMaxWidth()) { HeaderBlock() }
+    }
+    val heroSection: @Composable () -> Unit = {
+        StaggerReveal(index = 1, modifier = Modifier.fillMaxWidth()) {
+            HeroCard(
+                status = heroStatus,
+                elapsedMs = state.elapsedMs,
+                configSummary = configSummary(config, settings.audioMode, sdkInt),
+                onPrimaryClick = onPrimaryClick,
+            )
+        }
+    }
+    val savedSection: @Composable () -> Unit = {
+        AnimatedVisibility(
+            visible = state.saved != null,
+            enter = fadeIn(RecorderMotion.mediumTween()) +
+                slideInVertically(RecorderMotion.enterTween()) { it / 3 } +
+                expandVertically(RecorderMotion.enterTween()),
+            exit = fadeOut(RecorderMotion.fastTween()) + shrinkVertically(RecorderMotion.mediumTween()),
+        ) {
+            lastSaved?.let { saved ->
+                Column {
+                    Spacer(Modifier.height(14.dp))
+                    StaggerReveal(index = 2, modifier = Modifier.fillMaxWidth()) {
+                        SavedCard(
+                            saved = saved,
+                            onShare = { onShareSaved(saved) },
+                            onDismiss = onDismissSaved,
+                        )
+                    }
+                }
+            }
+        }
+    }
+    val librarySection: @Composable () -> Unit = {
+        StaggerReveal(index = 3, modifier = Modifier.fillMaxWidth()) {
+            LibraryEntryCard(onClick = onOpenLibrary)
+        }
+    }
+    val settingsSection: @Composable () -> Unit = {
+        StaggerReveal(index = 4, modifier = Modifier.fillMaxWidth()) {
+            SettingsCard(
+                settings = settings,
+                config = config,
+                enabled = configEditable,
+                sdkInt = sdkInt,
+                audioSystemSupported = AudioModePolicy.isSupported(AudioSourceMode.SYSTEM, sdkInt),
+                haptics = haptics,
+                onResolution = onResolution,
+                onFrameRate = onFrameRate,
+                onBitrate = onBitrate,
+                onAudioMode = onAudioMode,
+                onCountdown = onCountdown,
+            )
+        }
+    }
+    val guideSection: @Composable () -> Unit = {
+        StaggerReveal(index = 5, modifier = Modifier.fillMaxWidth()) {
+            GuideCard(
+                settings = settings,
+                permissions = permissions,
+                sdkInt = sdkInt,
+                audioNeedsPermission = audioNeedsPermission,
+                onDismissProjection = onDismissProjection,
+            )
+        }
+    }
+    Box(Modifier.fillMaxSize().background(tonalPageBrush())) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(12.dp))
+            if (wide) {
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = AdaptiveLayout.WIDE_CONTENT_MAX_WIDTH_DP.dp)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        headerSection()
+                        Spacer(Modifier.height(18.dp))
+                        heroSection()
+                        savedSection()
+                        Spacer(Modifier.height(14.dp))
+                        librarySection()
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        settingsSection()
+                        Spacer(Modifier.height(14.dp))
+                        guideSection()
+                    }
+                }
+            } else {
+                headerSection()
+                Spacer(Modifier.height(18.dp))
+                heroSection()
+                savedSection()
+                Spacer(Modifier.height(14.dp))
+                librarySection()
+                Spacer(Modifier.height(14.dp))
+                settingsSection()
+                Spacer(Modifier.height(14.dp))
+                guideSection()
+            }
+            Spacer(Modifier.height(28.dp))
         }
     }
 }

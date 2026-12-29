@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,10 +65,16 @@ internal fun RecordingPlayerDialog(
             color = palette.surface,
             tonalElevation = 0.dp,
             modifier = Modifier
+                .widthIn(max = AdaptiveLayout.PLAYER_MAX_WIDTH_DP.dp)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            // 横屏 / 平板下限制弹窗最大宽度，可用高度不足时可上下滚动查看
+            Column(
+                modifier = Modifier
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
