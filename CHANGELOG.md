@@ -22,6 +22,7 @@ The format is based on Keep a Changelog.
 
 ### Fixed
 
+- 外部入口（桌面快捷方式 / 小组件 / 快捷设置磁贴）在录制中或倒计时中触发「开始录屏」时会误操作主按钮，导致停止正在进行的录制或无效点击；现在仅在空闲且无倒计时时自动开始（新增 `ScreenRecorderControllerTest` 8 项）。
 - 权限永久拒绝状态未持久化：应用重启后会把已永久拒绝的权限误判为首次申请，点击授权按钮没有任何反应；现在把已申请权限记录持久化到 SharedPreferences，并抽出 `PermissionRequestMemo` 判定逻辑（8 项单测）。
 
 ## [0.0.1] - 2026-12-29

@@ -99,6 +99,7 @@ import com.zenkit.screenrecorder.recorder.RecordingWarning
 import com.zenkit.screenrecorder.recorder.SavedRecording
 import com.zenkit.screenrecorder.recorder.ScreenRecorderUiState
 import com.zenkit.screenrecorder.recorder.ScreenRecordingService
+import com.zenkit.screenrecorder.recorder.shouldAutoStartRecording
 import com.zenkit.screenrecorder.ui.theme.RecorderCardShape
 import com.zenkit.screenrecorder.ui.theme.RecorderHeroShape
 import com.zenkit.screenrecorder.ui.theme.RecorderLargeShape
@@ -286,11 +287,12 @@ fun ScreenRecorderRoute(
             null -> Unit
         }
     }
-    LaunchedEffect(pendingAutoStart, page) {
-        if (pendingAutoStart && page == AppPage.HOME) {
-            pendingAutoStart = false
-            onPrimaryClick()
-        }
+    val countdownActive = pendingGrant != null
+    LaunchedEffect(pendingAutoStart, page, state.status, countdownActive) {
+        if (!pendingAutoStart || page != AppPage.HOME) return@LaunchedEffect
+        pendingAutoStart = false
+        // 录制中 / 保存中 / 倒计时进行中再次从外部入口触发时只忽略自动开始，不误操作主按钮（录制中主按钮是停止）
+        if (shouldAutoStartRecording(state.status, countdownActive)) onPrimaryClick()
     }
     var lastSaved by remember { mutableStateOf<SavedRecording?>(null) }
     LaunchedEffect(state.saved) {

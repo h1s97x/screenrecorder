@@ -36,6 +36,10 @@ data class ScreenRecorderUiState(
     val error: RecordingError? = null,
 )
 
+/** 外部入口（桌面快捷方式 / 桌面小组件 / 快捷设置磁贴）是否应自动进入录屏流程：仅空闲且没有进行中的倒计时。 */
+fun shouldAutoStartRecording(status: RecordingStatus, countdownActive: Boolean): Boolean =
+    status == RecordingStatus.IDLE && !countdownActive
+
 /**
  * 进程内状态桥：前台服务是录屏状态的唯一来源，界面只读 [state]。
  * 服务与界面始终位于同一进程。
