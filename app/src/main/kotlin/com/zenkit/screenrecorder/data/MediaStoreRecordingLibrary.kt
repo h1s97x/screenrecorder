@@ -179,17 +179,20 @@ class MediaStoreRecordingLibrary(private val context: Context) : RecordingLibrar
             .filter {
                 it.isFile && it.name.endsWith(RecordingNaming.EXTENSION, ignoreCase = true)
             }
-            .map { file ->
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                LibraryRecording(
-                    id = uri.toString(),
-                    fileName = file.name,
-                    sizeBytes = file.length(),
-                    durationMs = 0L,
-                    savedAtMs = file.lastModified(),
-                    width = 0,
-                    height = 0,
-                )
+            .mapNotNull { file ->
+                // 单个文件生成 Uri 失败时跳过，不拖垮整个列表
+                runCatching {
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    LibraryRecording(
+                        id = uri.toString(),
+                        fileName = file.name,
+                        sizeBytes = file.length(),
+                        durationMs = 0L,
+                        savedAtMs = file.lastModified(),
+                        width = 0,
+                        height = 0,
+                    )
+                }.getOrNull()
             }
     }
 }
