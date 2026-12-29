@@ -80,6 +80,12 @@
     <string name="player_open_external">Open with system player</string>
     <string name="action_close">Close</string>
 
+    <!-- Home screen widget -->
+    <string name="widget_title">Recorder</string>
+    <string name="widget_status_idle">Ready</string>
+    <string name="widget_status_recording">Recording</string>
+    <string name="widget_description">Home screen widget: shows recording status and starts or stops recording with one tap</string>
+
     <!-- Quick settings tile -->
     <string name="tile_label_start">Start recording</string>
     <string name="tile_label_stop">Stop recording</string>

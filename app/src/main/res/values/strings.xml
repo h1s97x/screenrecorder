@@ -80,6 +80,12 @@
     <string name="player_open_external">用系统播放器打开</string>
     <string name="action_close">关闭</string>
 
+    <!-- 桌面小组件 -->
+    <string name="widget_title">录屏</string>
+    <string name="widget_status_idle">准备就绪</string>
+    <string name="widget_status_recording">正在录屏</string>
+    <string name="widget_description">桌面小组件：显示录制状态，一键开始或停止录屏</string>
+
     <!-- 快捷设置磁贴 -->
     <string name="tile_label_start">开始录屏</string>
     <string name="tile_label_stop">停止录屏</string>
