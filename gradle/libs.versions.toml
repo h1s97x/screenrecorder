@@ -7,7 +7,7 @@ composeMaterial3 = "1.4.0"
 lifecycle = "2.10.0"
 coreKtx = "1.19.1"
 coroutines = "1.11.0"
-zenkitCommon = "0.1.0"
+zenkitCommon = "v0.1.0"
 compileSdk = "37"
 targetSdk = "36"
 minSdk = "26"
@@ -25,7 +25,7 @@ lifecycle-viewModelCompose = { module = "androidx.lifecycle:lifecycle-viewmodel-
 core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
-zenkit-common = { module = "com.zenkit:common", version.ref = "zenkitCommon" }
+zenkit-common = { module = "com.github.h1s97x:common", version.ref = "zenkitCommon" }
 
 [bundles]
 compose = [
