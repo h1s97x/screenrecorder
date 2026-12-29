@@ -26,15 +26,23 @@ object RecordingFormatter {
         }
     }
 
-    /** 二进制单位，保留一位小数：`512 B`、`12.3 KB`、`3.4 MB`、`1.2 GB`。 */
+    private val SIZE_UNITS = listOf("KB", "MB", "GB")
+
+    /** 二进制单位，保留一位小数：`512 B`、`12.3 KB`、`3.4 MB`、`1.2 GB`；四舍五入到 1024.0 时自动进位到下一单位。 */
     fun formatSize(bytes: Long): String {
         val value = bytes.coerceAtLeast(0L)
         if (value < 1024L) return "$value B"
-        val kb = value / 1024.0
-        if (kb < 1024.0) return oneDecimal(kb) + " KB"
-        val mb = kb / 1024.0
-        if (mb < 1024.0) return oneDecimal(mb) + " MB"
-        return oneDecimal(mb / 1024.0) + " GB"
+        var scaled = value / 1024.0
+        var unit = 0
+        while (true) {
+            val text = oneDecimal(scaled)
+            if (unit < SIZE_UNITS.lastIndex && text.toDouble() >= 1024.0) {
+                scaled /= 1024.0
+                unit++
+                continue
+            }
+            return "$text ${SIZE_UNITS[unit]}"
+        }
     }
 
     /** `8 Mbps` / `1.5 Mbps` / `800 kbps`。 */

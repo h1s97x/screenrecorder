@@ -33,6 +33,15 @@ class RecordingFormatterTest {
     }
 
     @Test
+    fun roundsSizeUpIntoNextUnit() {
+        assertEquals("1023.0 KB", RecordingFormatter.formatSize(1_047_552))
+        assertEquals("1.0 MB", RecordingFormatter.formatSize(1_048_575))
+        assertEquals("1.0 MB", RecordingFormatter.formatSize(1_048_577))
+        assertEquals("1.0 GB", RecordingFormatter.formatSize(1_073_741_823))
+        assertEquals("1.0 GB", RecordingFormatter.formatSize(1_073_741_825))
+    }
+
+    @Test
     fun formatsBitrate() {
         assertEquals("0 kbps", RecordingFormatter.formatBitrate(0))
         assertEquals("800 kbps", RecordingFormatter.formatBitrate(800_000))
