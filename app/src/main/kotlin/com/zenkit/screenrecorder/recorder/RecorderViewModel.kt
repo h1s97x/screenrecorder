@@ -65,8 +65,9 @@ class RecorderViewModel(
         libraryJob?.cancel()
         _library.value = _library.value.copy(loading = true, error = null)
         libraryJob = viewModelScope.launch {
-            val result = runCatching { recordingLibrary.load() }
-                .getOrElse { LibraryLoadResult(error = LibraryLoadError.QUERY_FAILED) }
+            val result = runLibraryTask(onError = { LibraryLoadResult(error = LibraryLoadError.QUERY_FAILED) }) {
+                recordingLibrary.load()
+            }
             _library.value = LibraryUiState(
                 loading = false,
                 loaded = true,
@@ -87,9 +88,9 @@ class RecorderViewModel(
     ) {
         if (records.isEmpty()) return
         viewModelScope.launch {
-            val result = runCatching {
+            val result = runLibraryTask(onError = { LibraryDeleteResult(failed = true) }) {
                 (recordingLibrary as? RecordingLibraryAdmin)?.delete(records)
-            }.getOrNull() ?: LibraryDeleteResult(failed = true)
+            } ?: LibraryDeleteResult(failed = true)
             refreshLibrary()
             onResult(result)
         }
@@ -113,9 +114,9 @@ class RecorderViewModel(
         viewModelScope.launch {
             val taken = _library.value.items.filter { it.id != record.id }.map { it.fileName }.toSet()
             val unique = RecordingNaming.uniqueName(desired) { it in taken }
-            val ok = runCatching {
+            val ok = runLibraryTask(onError = { false }) {
                 (recordingLibrary as? RecordingLibraryAdmin)?.rename(record, unique)
-            }.getOrNull() ?: false
+            } ?: false
             if (ok) refreshLibrary()
             onResult(if (ok) LibraryRenameResult(fileName = unique) else LibraryRenameResult(failed = true))
         }

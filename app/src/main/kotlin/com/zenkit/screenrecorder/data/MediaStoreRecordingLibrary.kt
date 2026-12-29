@@ -17,6 +17,7 @@ import com.zenkit.screenrecorder.domain.recording.LibraryRecording
 import com.zenkit.screenrecorder.domain.recording.RecordingLibrary
 import com.zenkit.screenrecorder.domain.recording.RecordingNaming
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -46,7 +47,9 @@ class MediaStoreRecordingLibrary(private val context: Context) : RecordingLibrar
                 loadLegacy()
             }
             LibraryLoadResult(items = items)
-        } catch (t: Throwable) {
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
             LibraryLoadResult(error = LibraryLoadError.QUERY_FAILED)
         }
     }
