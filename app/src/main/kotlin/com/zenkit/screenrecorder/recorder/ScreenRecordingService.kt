@@ -173,10 +173,19 @@ class ScreenRecordingService : Service() {
 
     private fun stopAndSave() {
         if (stopping) return
+        val currentEngine = engine
+        if (currentEngine == null) {
+            // 没有进行中的录制（重复的停止指令或系统重新投递）：不提示「录制过短 / 保存失败」，仅清理进行中状态
+            if (ScreenRecorderController.state.value.status != RecordingStatus.IDLE) {
+                ScreenRecorderController.update { it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L) }
+            }
+            stopForegroundCompat()
+            stopSelf()
+            return
+        }
         stopping = true
         tickerJob?.cancel()
         tickerJob = null
-        val currentEngine = engine
         engine = null
         val currentFile = tempFile
         tempFile = null
