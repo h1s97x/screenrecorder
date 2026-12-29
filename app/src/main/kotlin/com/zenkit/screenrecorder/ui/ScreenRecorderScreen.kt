@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenkit.screenrecorder.R
+import com.zenkit.screenrecorder.domain.launch.AppLaunchAction
 import com.zenkit.screenrecorder.domain.recording.AudioModePolicy
 import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
 import com.zenkit.screenrecorder.domain.recording.BitratePreset
@@ -121,7 +122,12 @@ private class ProjectionGrant(
 private enum class HeroStatus { IDLE, COUNTDOWN, RECORDING, SAVING }
 
 @Composable
-fun ScreenRecorderRoute(viewModel: RecorderViewModel, modifier: Modifier = Modifier) {
+fun ScreenRecorderRoute(
+    viewModel: RecorderViewModel,
+    modifier: Modifier = Modifier,
+    launchAction: AppLaunchAction? = null,
+    onLaunchHandled: () -> Unit = {},
+) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsState()
     val libraryState by viewModel.library.collectAsState()
@@ -145,6 +151,7 @@ fun ScreenRecorderRoute(viewModel: RecorderViewModel, modifier: Modifier = Modif
     val audioNeedsPermission = AudioModePolicy.needsAudioPermission(settings.audioMode, sdkInt)
     var pendingGrant by remember { mutableStateOf<ProjectionGrant?>(null) }
     var pendingDelete by remember { mutableStateOf<List<LibraryRecording>?>(null) }
+    var pendingAutoStart by remember { mutableStateOf(false) }
     var pageName by rememberSaveable { mutableStateOf(AppPage.HOME.name) }
     val page = AppPage.valueOf(pageName)
 
@@ -253,6 +260,27 @@ fun ScreenRecorderRoute(viewModel: RecorderViewModel, modifier: Modifier = Modif
         state.status == RecordingStatus.RECORDING -> HeroStatus.RECORDING
         state.status == RecordingStatus.SAVING -> HeroStatus.SAVING
         else -> HeroStatus.IDLE
+    }
+    // 桌面快捷方式 / 磁贴入口：打开「我的录屏」或自动走一遍「开始录屏」
+    LaunchedEffect(launchAction) {
+        when (launchAction) {
+            AppLaunchAction.OPEN_LIBRARY -> {
+                pageName = AppPage.LIBRARY.name
+                onLaunchHandled()
+            }
+            AppLaunchAction.START_RECORD -> {
+                pageName = AppPage.HOME.name
+                pendingAutoStart = true
+                onLaunchHandled()
+            }
+            null -> Unit
+        }
+    }
+    LaunchedEffect(pendingAutoStart, page) {
+        if (pendingAutoStart && page == AppPage.HOME) {
+            pendingAutoStart = false
+            onPrimaryClick()
+        }
     }
     val configEditable = heroStatus == HeroStatus.IDLE
 

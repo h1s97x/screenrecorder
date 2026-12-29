@@ -66,6 +66,18 @@
     <string name="snackbar_rename_failed">重命名失败，请重试</string>
     <string name="snackbar_play_failed">没有可用的视频播放器</string>
 
+    <!-- 快捷方式 -->
+    <string name="shortcut_record_short">开始录屏</string>
+    <string name="shortcut_record_long">直接开始录屏</string>
+    <string name="shortcut_library_short">我的录屏</string>
+    <string name="shortcut_library_long">打开我的录屏</string>
+
+    <!-- 快捷设置磁贴 -->
+    <string name="tile_label_start">开始录屏</string>
+    <string name="tile_label_stop">停止录屏</string>
+    <string name="tile_subtitle_idle">点击开始</string>
+    <string name="tile_subtitle_recording">正在录屏</string>
+
     <!-- 倒计时 -->
     <string name="countdown_title">准备录屏</string>
     <string name="countdown_seconds">%1$d</string>
