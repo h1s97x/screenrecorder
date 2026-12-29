@@ -1,6 +1,7 @@
 package com.zenkit.screenrecorder.data
 
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.IntentSender
 import android.media.MediaScannerConnection
@@ -26,6 +27,9 @@ interface RecordingLibraryAdmin {
 
     /** 执行删除（Android 11+ 须在用户确认通过后调用）；单条失败不中断其余条目。 */
     suspend fun delete(records: List<LibraryRecording>): LibraryDeleteResult
+
+    /** 把指定录屏重命名为 [newFileName]（不含路径的纯文件名）；目标已存在或系统拒绝时返回 false。 */
+    suspend fun rename(record: LibraryRecording, newFileName: String): Boolean
 }
 
 /**
@@ -69,6 +73,29 @@ class MediaStoreRecordingLibrary(private val context: Context) : RecordingLibrar
         LibraryDeleteResult(deletedCount = deleted, failed = failed)
     }
 
+    override suspend fun rename(record: LibraryRecording, newFileName: String): Boolean = withContext(Dispatchers.IO) {
+        if (newFileName.isBlank()) return@withContext false
+        val uri = Uri.parse(record.id)
+        if (uri.authority == MediaStore.AUTHORITY) {
+            val values = ContentValues().apply {
+                put(MediaStore.Video.Media.DISPLAY_NAME, newFileName)
+            }
+            runCatching { context.contentResolver.update(uri, values, null, null) > 0 }.getOrDefault(false)
+        } else {
+            val old = legacyFile(record.fileName) ?: return@withContext false
+            val dir = old.parentFile ?: return@withContext false
+            val target = File(dir, newFileName)
+            if (!old.isFile || target.exists() || target.name != newFileName) return@withContext false
+            val moved = runCatching { old.renameTo(target) }.getOrDefault(false)
+            if (moved) {
+                runCatching {
+                    MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath, old.absolutePath), null, null)
+                }
+            }
+            moved
+        }
+    }
+
     private fun deleteOne(record: LibraryRecording): Boolean {
         val uri = Uri.parse(record.id)
         return if (uri.authority == MediaStore.AUTHORITY) {
@@ -83,9 +110,8 @@ class MediaStoreRecordingLibrary(private val context: Context) : RecordingLibrar
 
     @Suppress("DEPRECATION")
     private fun legacyFile(fileName: String): File? {
-        if (!fileName.startsWith(RecordingNaming.FILE_PREFIX) || !fileName.endsWith(RecordingNaming.EXTENSION)) {
-            return null
-        }
+        if (fileName.isBlank() || fileName.contains('/') || fileName.contains('\\')) return null
+        if (!fileName.endsWith(RecordingNaming.EXTENSION, ignoreCase = true)) return null
         return File(
             File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
@@ -108,11 +134,9 @@ class MediaStoreRecordingLibrary(private val context: Context) : RecordingLibrar
             MediaStore.Video.Media.WIDTH,
             MediaStore.Video.Media.HEIGHT,
         )
-        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} = ? AND ${MediaStore.Video.Media.DISPLAY_NAME} LIKE ?"
-        val selectionArgs = arrayOf(
-            AndroidMediaStoreVideoSaver.RELATIVE_PATH,
-            "${RecordingNaming.FILE_PREFIX}%",
-        )
+        // 目录为本应用专用；不按文件名前缀过滤，重命名成任意名称的录屏仍可见
+        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} = ?"
+        val selectionArgs = arrayOf(AndroidMediaStoreVideoSaver.RELATIVE_PATH)
         val sortOrder = "${MediaStore.Video.Media.DATE_TAKEN} DESC, ${MediaStore.Video.Media._ID} DESC"
         val items = mutableListOf<LibraryRecording>()
         resolver.query(collection, projection, selection, selectionArgs, sortOrder)?.use { cursor ->
@@ -153,9 +177,7 @@ class MediaStoreRecordingLibrary(private val context: Context) : RecordingLibrar
         return dir.listFiles()
             .orEmpty()
             .filter {
-                it.isFile &&
-                    it.name.startsWith(RecordingNaming.FILE_PREFIX) &&
-                    it.name.endsWith(RecordingNaming.EXTENSION)
+                it.isFile && it.name.endsWith(RecordingNaming.EXTENSION, ignoreCase = true)
             }
             .map { file ->
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)

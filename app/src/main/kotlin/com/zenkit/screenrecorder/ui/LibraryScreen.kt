@@ -43,9 +43,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zenkit.screenrecorder.R
@@ -70,6 +75,8 @@ import com.zenkit.screenrecorder.domain.recording.LibraryRecording
 import com.zenkit.screenrecorder.domain.recording.LibrarySelection
 import com.zenkit.screenrecorder.domain.recording.RecordingFormatter
 import com.zenkit.screenrecorder.domain.recording.RecordingLibraryGrouper
+import com.zenkit.screenrecorder.domain.recording.RecordingRename
+import com.zenkit.screenrecorder.domain.recording.RenameValidation
 import com.zenkit.screenrecorder.recorder.LibraryUiState
 import com.zenkit.screenrecorder.ui.theme.RecorderCardShape
 import com.zenkit.screenrecorder.ui.theme.RecorderLargeShape
@@ -93,12 +100,15 @@ fun LibraryScreen(
     onStartRecording: () -> Unit,
     onPlay: (LibraryRecording) -> Unit,
     onShare: (LibraryRecording) -> Unit,
+    onRename: (LibraryRecording, String) -> Unit,
     onDelete: (List<LibraryRecording>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = recorderPalette
     var selection by remember { mutableStateOf(LibrarySelection()) }
     var pendingConfirm by remember { mutableStateOf<List<LibraryRecording>?>(null) }
+    var renameTarget by remember { mutableStateOf<LibraryRecording?>(null) }
+    var renameInput by remember { mutableStateOf("") }
 
     // 列表刷新后丢弃已不存在的选中项；列表清空时退出管理模式
     LaunchedEffect(state.items) {
@@ -175,6 +185,10 @@ fun LibraryScreen(
                     selection = selection,
                     onPlay = onPlay,
                     onShare = onShare,
+                    onRename = { recording ->
+                        renameInput = RecordingRename.displayName(recording.fileName)
+                        renameTarget = recording
+                    },
                     onToggle = { id -> selection = selection.toggle(id) },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -233,6 +247,86 @@ fun LibraryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingConfirm = null }) {
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        color = palette.muted,
+                    )
+                }
+            },
+        )
+    }
+
+    val editing = renameTarget
+    if (editing != null) {
+        val validation = RecordingRename.validate(renameInput)
+        val unchanged = validation == RenameValidation.OK &&
+            RecordingRename.fileNameFor(renameInput) == editing.fileName
+        val canConfirm = validation == RenameValidation.OK && !unchanged
+        val errorText = when (validation) {
+            RenameValidation.EMPTY -> stringResource(R.string.rename_error_empty)
+            RenameValidation.TOO_LONG -> stringResource(R.string.rename_error_too_long, RecordingRename.MAX_BASE_LENGTH)
+            RenameValidation.INVALID_CHARACTERS -> stringResource(R.string.rename_error_invalid)
+            RenameValidation.OK -> null
+        }
+        val submit = {
+            if (canConfirm) {
+                val input = renameInput
+                renameTarget = null
+                onRename(editing, input)
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            shape = RecorderLargeShape,
+            containerColor = palette.surface,
+            titleContentColor = palette.text,
+            textContentColor = palette.muted,
+            title = {
+                Text(
+                    text = stringResource(R.string.rename_title),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = renameInput,
+                    onValueChange = { renameInput = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.rename_label)) },
+                    isError = errorText != null,
+                    supportingText = {
+                        Text(text = errorText ?: stringResource(R.string.rename_support))
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = palette.text,
+                        unfocusedTextColor = palette.text,
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.hairline,
+                        cursorColor = palette.accent,
+                        focusedLabelColor = palette.accent,
+                        unfocusedLabelColor = palette.muted,
+                        focusedSupportingTextColor = palette.muted,
+                        unfocusedSupportingTextColor = palette.muted,
+                        errorBorderColor = palette.danger,
+                        errorLabelColor = palette.danger,
+                        errorSupportingTextColor = palette.danger,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { submit() }, enabled = canConfirm) {
+                    Text(
+                        text = stringResource(R.string.rename_confirm),
+                        color = if (canConfirm) palette.accent else palette.muted,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) {
                     Text(
                         text = stringResource(R.string.action_cancel),
                         color = palette.muted,
@@ -497,6 +591,7 @@ private fun LibraryList(
     selection: LibrarySelection,
     onPlay: (LibraryRecording) -> Unit,
     onShare: (LibraryRecording) -> Unit,
+    onRename: (LibraryRecording) -> Unit,
     onToggle: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -529,6 +624,7 @@ private fun LibraryList(
                         onPlay = { onPlay(item) },
                         onToggle = { onToggle(item.id) },
                         onShare = { onShare(item) },
+                        onRename = { onRename(item) },
                     )
                 }
             }
@@ -567,6 +663,7 @@ private fun LibraryRow(
     onPlay: () -> Unit,
     onToggle: () -> Unit,
     onShare: () -> Unit,
+    onRename: () -> Unit,
 ) {
     val palette = recorderPalette
     val interaction = remember { MutableInteractionSource() }
@@ -587,50 +684,57 @@ private fun LibraryRow(
         shape = RecorderCardShape,
         border = if (selected) BorderStroke(1.5.dp, palette.accent) else subtleCardBorder(),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            RecordingThumbnail(
-                recording = recording,
-                selectionActive = selectionActive,
-                selected = selected,
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = recording.fileName,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = palette.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RecordingThumbnail(
+                    recording = recording,
+                    selectionActive = selectionActive,
+                    selected = selected,
                 )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = recordingMeta(recording),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!selectionActive) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RowActionPill(
-                            text = playLabel,
-                            icon = AppIcon.PLAY,
-                            primary = true,
-                            onClick = onPlay,
-                        )
-                        RowActionPill(
-                            text = stringResource(R.string.action_share),
-                            icon = AppIcon.SHARE,
-                            primary = false,
-                            onClick = onShare,
-                        )
-                    }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = recording.fileName,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = palette.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = recordingMeta(recording),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (!selectionActive) {
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RowActionPill(
+                        text = playLabel,
+                        icon = AppIcon.PLAY,
+                        primary = true,
+                        onClick = onPlay,
+                    )
+                    RowActionPill(
+                        text = stringResource(R.string.action_share),
+                        icon = AppIcon.SHARE,
+                        primary = false,
+                        onClick = onShare,
+                    )
+                    RowActionPill(
+                        text = stringResource(R.string.library_action_rename),
+                        icon = AppIcon.EDIT,
+                        primary = false,
+                        onClick = onRename,
+                    )
                 }
             }
         }

@@ -14,7 +14,11 @@ import com.zenkit.screenrecorder.domain.recording.LibraryDeleteResult
 import com.zenkit.screenrecorder.domain.recording.LibraryLoadError
 import com.zenkit.screenrecorder.domain.recording.LibraryLoadResult
 import com.zenkit.screenrecorder.domain.recording.LibraryRecording
+import com.zenkit.screenrecorder.domain.recording.LibraryRenameResult
 import com.zenkit.screenrecorder.domain.recording.RecordingLibrary
+import com.zenkit.screenrecorder.domain.recording.RecordingNaming
+import com.zenkit.screenrecorder.domain.recording.RecordingRename
+import com.zenkit.screenrecorder.domain.recording.RenameValidation
 import com.zenkit.screenrecorder.domain.recording.RecordingSettings
 import com.zenkit.screenrecorder.domain.recording.RecordingSettingsRepository
 import com.zenkit.screenrecorder.domain.recording.ResolutionPreset
@@ -88,6 +92,32 @@ class RecorderViewModel(
             }.getOrNull() ?: LibraryDeleteResult(failed = true)
             refreshLibrary()
             onResult(result)
+        }
+    }
+
+    /** 重命名指定录屏：校验并补全 `.mp4`，同名时自动追加 ` (2)` 等后缀；结果通过 [onResult] 回到调用方。 */
+    fun renameRecording(
+        record: LibraryRecording,
+        input: String,
+        onResult: (LibraryRenameResult) -> Unit,
+    ) {
+        if (RecordingRename.validate(input) != RenameValidation.OK) {
+            onResult(LibraryRenameResult(failed = true))
+            return
+        }
+        val desired = RecordingRename.fileNameFor(input)
+        if (desired == record.fileName) {
+            onResult(LibraryRenameResult(fileName = desired))
+            return
+        }
+        viewModelScope.launch {
+            val taken = _library.value.items.filter { it.id != record.id }.map { it.fileName }.toSet()
+            val unique = RecordingNaming.uniqueName(desired) { it in taken }
+            val ok = runCatching {
+                (recordingLibrary as? RecordingLibraryAdmin)?.rename(record, unique)
+            }.getOrNull() ?: false
+            if (ok) refreshLibrary()
+            onResult(if (ok) LibraryRenameResult(fileName = unique) else LibraryRenameResult(failed = true))
         }
     }
 

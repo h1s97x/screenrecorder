@@ -10,6 +10,7 @@ The format is based on Keep a Changelog.
 
 - 倒计时时长可选：录制参数新增「倒计时」档位（3 秒 / 5 秒 / 10 秒，默认 3 秒），持久化到设置并在倒计时遮罩与录制启动前生效；「开始录屏」提示文案改为通用描述。
 - 「我的录屏」多选批量删除：新增管理模式（顶栏「管理」进入，卡片点击勾选、全选 / 取消全选、已选计数、底部「删除所选」按钮与二次确认弹窗）；Android 11+ 通过 `MediaStore.createDeleteRequest` 弹出系统删除确认后执行，Android 10 及以下与旧版目录文件直接删除并触发 `MediaScanner`；删除后自动刷新列表并提示删除数量 / 失败 / 已取消；领域层新增 `LibrarySelection` 与 `LibraryDeleteResult`，单测新增 `LibrarySelectionTest` 5 项。
+- 「我的录屏」重命名：录屏卡片新增「重命名」操作，弹窗内编辑名称（自动补全 `.mp4`、去除重复扩展名、校验空名称 / 超长 / 非法字符，与现有录屏重名时自动追加序号）；Android 10+ 通过 MediaStore 更新 `DISPLAY_NAME`，Android 9 及以下直接重命名文件并触发 `MediaScanner`，完成后刷新列表并提示结果；录屏库查询不再依赖 `录屏_` 前缀，改为按 `Movies/ScreenRecorder` 专用目录识别，重命名后仍可见；领域层新增 `RecordingRename` 与 `LibraryRenameResult`，单测新增 `RecordingRenameTest` 6 项。
 
 ## [0.0.1] - 2026-12-29
 

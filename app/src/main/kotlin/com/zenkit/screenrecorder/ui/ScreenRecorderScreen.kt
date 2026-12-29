@@ -395,6 +395,15 @@ fun ScreenRecorderRoute(viewModel: RecorderViewModel, modifier: Modifier = Modif
                             runDelete(records)
                         }
                     },
+                    onRename = { recording, input ->
+                        viewModel.renameRecording(recording, input) { result ->
+                            if (result.failed) {
+                                showMessage(context.getString(R.string.snackbar_rename_failed))
+                            } else {
+                                showMessage(context.getString(R.string.snackbar_rename_done, result.fileName.orEmpty()))
+                            }
+                        }
+                    },
                 )
             }
         }

@@ -38,6 +38,7 @@
     <string name="library_error_body">无法读取相册中的录屏，请稍后重试</string>
     <string name="library_action_retry">重试</string>
     <string name="library_action_play">播放</string>
+    <string name="library_action_rename">重命名</string>
     <string name="library_action_start">开始录屏</string>
     <string name="library_back">返回</string>
     <string name="library_refresh">刷新</string>
@@ -54,6 +55,15 @@
     <string name="library_delete_done">已删除 %1$d 个录屏</string>
     <string name="library_delete_failed">删除失败，请重试</string>
     <string name="library_delete_cancelled">已取消删除</string>
+    <string name="rename_title">重命名录屏</string>
+    <string name="rename_label">文件名</string>
+    <string name="rename_support">无需输入 .mp4，重名时自动追加序号</string>
+    <string name="rename_confirm">保存</string>
+    <string name="rename_error_empty">名称不能为空</string>
+    <string name="rename_error_too_long">名称不能超过 %1$d 个字符</string>
+    <string name="rename_error_invalid">名称不能包含 \ / : * ? &quot; &lt; &gt; | 等符号</string>
+    <string name="snackbar_rename_done">已重命名为：%1$s</string>
+    <string name="snackbar_rename_failed">重命名失败，请重试</string>
     <string name="snackbar_play_failed">没有可用的视频播放器</string>
 
     <!-- 倒计时 -->

@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 
 enum class AppIcon {
     RECORD, STOP, SHARE, CHECK, MIC, SPEAKER, MUTE, BELL, LOCK, INFO, CLOSE,
-    BACK, CHEVRON, PLAY, LIBRARY, WARNING, REFRESH,
+    BACK, CHEVRON, PLAY, LIBRARY, WARNING, REFRESH, EDIT,
 }
 
 /** Canvas 手绘图标（24dp 网格），不引入 material-icons-extended。 */
@@ -218,6 +218,13 @@ fun AppIconImage(
                     style = stroke,
                 )
                 polyline(18.4f, 5.2f, 18.9f, 9.4f, 14.7f, 9f)
+            }
+
+            AppIcon.EDIT -> {
+                // 斜向铅笔笔杆 + 笔尖 + 底线
+                polyline(5f, 19f, 5.8f, 15.2f, 15.4f, 5.6f, 18.4f, 8.6f, 8.8f, 18.2f, close = true)
+                line(13.4f, 7.6f, 16.4f, 10.6f)
+                line(6.4f, 21.2f, 17.6f, 21.2f)
             }
         }
     }
