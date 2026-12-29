@@ -39,6 +39,7 @@
     <string name="library_action_retry">Retry</string>
     <string name="library_action_play">Play</string>
     <string name="library_action_rename">Rename</string>
+    <string name="library_action_delete">Delete</string>
     <string name="library_action_start">Start recording</string>
     <string name="library_back">Back</string>
     <string name="library_refresh">Refresh</string>
@@ -51,6 +52,8 @@
     <string name="library_delete_selected">Delete selected (%1$d)</string>
     <string name="library_delete_dialog_title">Delete recordings</string>
     <string name="library_delete_dialog_body">The %1$d selected recordings will be permanently deleted from the gallery. This cannot be undone.</string>
+    <string name="library_delete_single_title">Delete recording</string>
+    <string name="library_delete_single_body">&quot;%1$s&quot; will be permanently deleted from the gallery. This cannot be undone.</string>
     <string name="library_delete_confirm">Delete</string>
     <string name="library_delete_done">Deleted %1$d recordings</string>
     <string name="library_delete_failed">Delete failed. Please try again.</string>

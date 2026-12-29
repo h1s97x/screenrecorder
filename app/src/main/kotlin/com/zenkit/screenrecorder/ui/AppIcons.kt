@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 
 enum class AppIcon {
     RECORD, STOP, SHARE, CHECK, MIC, SPEAKER, MUTE, BELL, LOCK, INFO, CLOSE,
-    BACK, CHEVRON, PLAY, LIBRARY, WARNING, REFRESH, EDIT,
+    BACK, CHEVRON, PLAY, LIBRARY, WARNING, REFRESH, EDIT, DELETE,
 }
 
 /** Canvas 手绘图标（24dp 网格），不引入 material-icons-extended。 */
@@ -225,6 +225,15 @@ fun AppIconImage(
                 polyline(5f, 19f, 5.8f, 15.2f, 15.4f, 5.6f, 18.4f, 8.6f, 8.8f, 18.2f, close = true)
                 line(13.4f, 7.6f, 16.4f, 10.6f)
                 line(6.4f, 21.2f, 17.6f, 21.2f)
+            }
+
+            AppIcon.DELETE -> {
+                // 垃圾桶：桶盖、提手、桶身与两条竖线
+                line(4.6f, 7f, 19.4f, 7f)
+                polyline(9.2f, 7f, 9.6f, 4.4f, 14.4f, 4.4f, 14.8f, 7f)
+                polyline(6.6f, 7f, 7.5f, 19.6f, 16.5f, 19.6f, 17.4f, 7f)
+                line(10.2f, 10.4f, 10.6f, 16.4f)
+                line(13.8f, 10.4f, 13.4f, 16.4f)
             }
         }
     }

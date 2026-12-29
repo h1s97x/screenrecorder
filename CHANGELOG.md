@@ -8,6 +8,7 @@ The format is based on Keep a Changelog.
 
 ### Added
 
+- 「我的录屏」单条删除：卡片新增「删除」胶囊，点击弹出确认弹窗（显示文件名）并复用批量删除流程（Android 11+ 走系统确认，旧版本直接删除，删除后刷新列表并提示）；操作胶囊改用 `FlowRow` 在窄屏 / 多列网格下自动换行，新增 `AppIcon.DELETE` 垃圾桶图标。
 - 横屏 / 平板自适应布局：可用宽度 ≥ 600dp 时首页改为左右双栏（左栏录制主卡片与录屏库入口，右栏录制参数与使用引导）并限制内容区最大宽度；「我的录屏」改为 2 列（≥ 960dp 为 3 列）网格并限制最大宽度；应用内播放器弹窗限制最大宽度、高度不足时可滚动；新增 `AdaptiveLayout` 与 `AdaptiveLayoutTest` 3 项。
 - 桌面小组件：新增 `ScreenRecorderWidgetProvider` 与 2×2 小组件布局（浅 / 深色配色），显示当前录制状态并提供主按钮——空闲时点击打开应用进入录屏流程，录制中点击直接停止并保存；`ScreenRecorderApplication` 监听录制状态自动刷新桌面上的全部小组件。
 - 英文界面：新增 `values-en/strings.xml` 覆盖全部界面文案、通知、快捷方式与快捷设置磁贴，系统语言为英文时自动切换；录屏库分组标题（今天 / 昨天）与日期格式随语言本地化（英文 Today / Yesterday、MMM d / MMM d, yyyy），单测新增英文分组用例 1 项。

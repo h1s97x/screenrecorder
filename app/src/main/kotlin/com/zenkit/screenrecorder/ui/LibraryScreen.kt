@@ -24,6 +24,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -211,6 +213,7 @@ fun LibraryScreen(
                             renameInput = RecordingRename.displayName(recording.fileName)
                             renameTarget = recording
                         },
+                        onDelete = { recording -> pendingConfirm = listOf(recording) },
                         onToggle = { id -> selection = selection.toggle(id) },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -255,13 +258,23 @@ fun LibraryScreen(
             textContentColor = palette.muted,
             title = {
                 Text(
-                    text = stringResource(R.string.library_delete_dialog_title),
+                    text = stringResource(
+                        if (confirmTargets.size == 1) {
+                            R.string.library_delete_single_title
+                        } else {
+                            R.string.library_delete_dialog_title
+                        },
+                    ),
                     style = MaterialTheme.typography.titleLarge,
                 )
             },
             text = {
                 Text(
-                    text = stringResource(R.string.library_delete_dialog_body, confirmTargets.size),
+                    text = if (confirmTargets.size == 1) {
+                        stringResource(R.string.library_delete_single_body, confirmTargets.first().fileName)
+                    } else {
+                        stringResource(R.string.library_delete_dialog_body, confirmTargets.size)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -628,6 +641,7 @@ private fun LibraryList(
     onPlay: (LibraryRecording) -> Unit,
     onShare: (LibraryRecording) -> Unit,
     onRename: (LibraryRecording) -> Unit,
+    onDelete: (LibraryRecording) -> Unit,
     onToggle: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -675,6 +689,7 @@ private fun LibraryList(
                         onToggle = { onToggle(item.id) },
                         onShare = { onShare(item) },
                         onRename = { onRename(item) },
+                        onDelete = { onDelete(item) },
                     )
                 }
             }
@@ -705,6 +720,7 @@ private fun LibrarySectionHeader(title: String, count: Int, isFirst: Boolean) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LibraryRow(
     recording: LibraryRecording,
@@ -714,6 +730,7 @@ private fun LibraryRow(
     onToggle: () -> Unit,
     onShare: () -> Unit,
     onRename: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val palette = recorderPalette
     val interaction = remember { MutableInteractionSource() }
@@ -766,7 +783,11 @@ private fun LibraryRow(
             }
             if (!selectionActive) {
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 四个操作胶囊在窄屏 / 多列网格下放不下时自动换行
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     RowActionPill(
                         text = playLabel,
                         icon = AppIcon.PLAY,
@@ -784,6 +805,13 @@ private fun LibraryRow(
                         icon = AppIcon.EDIT,
                         primary = false,
                         onClick = onRename,
+                    )
+                    RowActionPill(
+                        text = stringResource(R.string.library_action_delete),
+                        icon = AppIcon.DELETE,
+                        primary = false,
+                        danger = true,
+                        onClick = onDelete,
                     )
                 }
             }
@@ -878,11 +906,20 @@ private fun RowActionPill(
     icon: AppIcon,
     primary: Boolean,
     onClick: () -> Unit,
+    danger: Boolean = false,
 ) {
     val palette = recorderPalette
     val interaction = remember { MutableInteractionSource() }
-    val container = if (primary) palette.accentSoft else palette.surfaceAlt
-    val content = if (primary) palette.onAccentSoft else palette.text
+    val container = when {
+        danger -> palette.danger.copy(alpha = 0.12f)
+        primary -> palette.accentSoft
+        else -> palette.surfaceAlt
+    }
+    val content = when {
+        danger -> palette.danger
+        primary -> palette.onAccentSoft
+        else -> palette.text
+    }
     Surface(
         modifier = Modifier
             .pressScale(interaction, 0.92f)
