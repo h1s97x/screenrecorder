@@ -9,27 +9,24 @@ import kotlin.test.assertTrue
 class MicMutePolicyTest {
 
     @Test
-    fun onlyMicrophoneModeSupportsMuting() {
-        assertTrue(MicMutePolicy.supports(AudioSourceMode.MICROPHONE))
-        assertFalse(MicMutePolicy.supports(AudioSourceMode.SYSTEM))
-        assertFalse(MicMutePolicy.supports(AudioSourceMode.NONE))
+    fun supportsOnlyWhenMicrophoneEnabled() {
+        assertTrue(MicMutePolicy.supports(microphoneEnabled = true))
+        assertFalse(MicMutePolicy.supports(microphoneEnabled = false))
     }
 
     @Test
-    fun toggleFlipsOnlyForMicrophone() {
-        assertTrue(MicMutePolicy.toggled(current = false, audioMode = AudioSourceMode.MICROPHONE))
-        assertFalse(MicMutePolicy.toggled(current = true, audioMode = AudioSourceMode.MICROPHONE))
-        assertFalse(MicMutePolicy.toggled(current = false, audioMode = AudioSourceMode.SYSTEM))
-        assertFalse(MicMutePolicy.toggled(current = true, audioMode = AudioSourceMode.SYSTEM))
-        assertFalse(MicMutePolicy.toggled(current = true, audioMode = AudioSourceMode.NONE))
+    fun toggleFlipsOnlyWhenMicrophoneEnabled() {
+        assertTrue(MicMutePolicy.toggled(current = false, microphoneEnabled = true))
+        assertFalse(MicMutePolicy.toggled(current = true, microphoneEnabled = true))
+        assertFalse(MicMutePolicy.toggled(current = false, microphoneEnabled = false))
+        assertFalse(MicMutePolicy.toggled(current = true, microphoneEnabled = false))
     }
 
     @Test
-    fun effectiveIsNeverMutedOutsideMicrophoneMode() {
-        assertTrue(MicMutePolicy.effective(muted = true, audioMode = AudioSourceMode.MICROPHONE))
-        assertFalse(MicMutePolicy.effective(muted = false, audioMode = AudioSourceMode.MICROPHONE))
-        assertFalse(MicMutePolicy.effective(muted = true, audioMode = AudioSourceMode.SYSTEM))
-        assertFalse(MicMutePolicy.effective(muted = true, audioMode = AudioSourceMode.NONE))
+    fun effectiveIsNeverMutedWhenMicrophoneDisabled() {
+        assertTrue(MicMutePolicy.effective(muted = true, microphoneEnabled = true))
+        assertFalse(MicMutePolicy.effective(muted = false, microphoneEnabled = true))
+        assertFalse(MicMutePolicy.effective(muted = true, microphoneEnabled = false))
     }
 
     @Test
@@ -57,5 +54,17 @@ class MicMutePolicyTest {
         MicMutePolicy.silencePcm(untouched, -3, muted = true)
         assertContentEquals(byteArrayOf(7, 7, 7, 7), untouched)
         assertEquals(4, untouched.size)
+    }
+
+    @Test
+    fun systemAudioToggleIsIndependentFromMicrophone() {
+        assertTrue(SystemAudioTogglePolicy.supports(systemAudioEnabled = true))
+        assertFalse(SystemAudioTogglePolicy.supports(systemAudioEnabled = false))
+        assertTrue(SystemAudioTogglePolicy.toggled(currentMuted = false, systemAudioEnabled = true))
+        assertFalse(SystemAudioTogglePolicy.toggled(currentMuted = true, systemAudioEnabled = true))
+        assertFalse(SystemAudioTogglePolicy.toggled(currentMuted = false, systemAudioEnabled = false))
+        assertTrue(SystemAudioTogglePolicy.effective(muted = true, systemAudioEnabled = true))
+        assertFalse(SystemAudioTogglePolicy.effective(muted = false, systemAudioEnabled = true))
+        assertFalse(SystemAudioTogglePolicy.effective(muted = true, systemAudioEnabled = false))
     }
 }

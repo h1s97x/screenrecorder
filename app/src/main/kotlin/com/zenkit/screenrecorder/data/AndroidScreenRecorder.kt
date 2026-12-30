@@ -15,11 +15,12 @@ import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.os.Build
 import android.view.Surface
-import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
+import com.zenkit.screenrecorder.domain.recording.AudioMixer
 import com.zenkit.screenrecorder.domain.recording.EncoderSpecs
 import com.zenkit.screenrecorder.domain.recording.MicMutePolicy
 import com.zenkit.screenrecorder.domain.recording.PauseTimeline
 import com.zenkit.screenrecorder.domain.recording.RecordingConfig
+import com.zenkit.screenrecorder.domain.recording.SystemAudioTogglePolicy
 import java.io.File
 import java.nio.ByteBuffer
 
@@ -39,8 +40,11 @@ interface ScreenRecorderEngine {
     /** 恢复录制：与 [pause] 成对调用，未暂停时忽略。 */
     fun resume() {}
 
-    /** 录制中切换麦克风静音；仅麦克风声源生效，静音时将 PCM 置零而不中断录制。 */
+    /** 录制中切换麦克风静音；仅开启麦克风时生效，静音时将该路 PCM 置零而不中断录制。 */
     fun setMicMuted(muted: Boolean) {}
+
+    /** 录制中切换系统声音静音；仅开启系统声音时生效，静音时将该路 PCM 置零而不中断录制。 */
+    fun setSystemAudioMuted(muted: Boolean) {}
 
     /** 音轨采集结果，供上层在保存结果里提示无声降级；stop 之后仍可读取。 */
     val audioOutcome: AudioCaptureOutcome get() = AudioCaptureOutcome.DISABLED
@@ -60,7 +64,8 @@ class AndroidScreenRecorder(
     private var virtualDisplay: VirtualDisplay? = null
     private var videoEncoder: MediaCodec? = null
     private var audioEncoder: MediaCodec? = null
-    private var audioRecord: AudioRecord? = null
+    private var systemRecord: AudioRecord? = null
+    private var micRecord: AudioRecord? = null
     private var inputSurface: Surface? = null
     private var muxer: MediaMuxer? = null
     private var videoThread: Thread? = null
@@ -77,6 +82,9 @@ class AndroidScreenRecorder(
 
     @Volatile
     private var micMuted = false
+
+    @Volatile
+    private var systemMuted = false
 
     private val pauseLock = Any()
     private val timeline = PauseTimeline()
@@ -116,7 +124,7 @@ class AndroidScreenRecorder(
             val audioReady = runCatching { setupAudio(projection) }.getOrElse { false }
             audioEnabled = audioReady
             audioOutcome = when {
-                config.audioMode == AudioSourceMode.NONE -> AudioCaptureOutcome.DISABLED
+                !config.hasAudio -> AudioCaptureOutcome.DISABLED
                 audioReady -> AudioCaptureOutcome.OK
                 else -> AudioCaptureOutcome.FAILED_START
             }
@@ -138,7 +146,8 @@ class AndroidScreenRecorder(
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
         // 结束音频阻塞 read，让音轨线程尽快收尾
-        runCatching { audioRecord?.stop() }
+        runCatching { systemRecord?.stop() }
+        runCatching { micRecord?.stop() }
         // 通知视频编码器送 EOS
         runCatching { videoEncoder?.signalEndOfInputStream() }
 
@@ -176,7 +185,11 @@ class AndroidScreenRecorder(
     }
 
     override fun setMicMuted(muted: Boolean) {
-        micMuted = MicMutePolicy.effective(muted, config.audioMode)
+        micMuted = MicMutePolicy.effective(muted, config.microphone)
+    }
+
+    override fun setSystemAudioMuted(muted: Boolean) {
+        systemMuted = SystemAudioTogglePolicy.effective(muted, config.systemAudio)
     }
 
     private fun setupVideoEncoder() {
@@ -198,53 +211,64 @@ class AndroidScreenRecorder(
     }
 
     private fun setupAudio(projection: MediaProjection): Boolean {
-        val mode = config.audioMode
-        if (mode == AudioSourceMode.NONE) return false
-        if (mode == AudioSourceMode.SYSTEM && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        val systemWanted = config.systemAudio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        if (!systemWanted && !config.microphone) return false
+        val audioSpec = EncoderSpecs.audio(systemWanted, config.microphone) ?: return false
 
-        val audioSpec = EncoderSpecs.audio(mode) ?: return false
         val sampleRate = audioSpec.sampleRate
-        val channels = audioSpec.channels
-        val channelMask = if (channels == 2) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
-        val minBuffer = AudioRecord.getMinBufferSize(sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT)
-        if (minBuffer <= 0) return false
-        val recordBufferBytes = maxOf(minBuffer * 2, audioSpec.maxInputSizeBytes * 2)
+        val stereoMask = AudioFormat.CHANNEL_IN_STEREO
+        val monoMask = AudioFormat.CHANNEL_IN_MONO
 
-        val audioFormat = AudioFormat.Builder()
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setSampleRate(sampleRate)
-            .setChannelMask(channelMask)
-            .build()
-
-        var record: AudioRecord? = null
+        var sys: AudioRecord? = null
+        var mic: AudioRecord? = null
         var encoder: MediaCodec? = null
         try {
-            val built = if (mode == AudioSourceMode.SYSTEM) {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
-                val captureConfig = AudioPlaybackCaptureConfiguration.Builder(projection)
-                    .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-                    .addMatchingUsage(AudioAttributes.USAGE_GAME)
-                    .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-                    .build()
-                AudioRecord.Builder()
-                    .setAudioFormat(audioFormat)
-                    .setBufferSizeInBytes(recordBufferBytes)
-                    .setAudioPlaybackCaptureConfig(captureConfig)
-                    .build()
-            } else {
-                AudioRecord.Builder()
-                    .setAudioSource(MediaRecorder.AudioSource.MIC)
-                    .setAudioFormat(audioFormat)
-                    .setBufferSizeInBytes(recordBufferBytes)
-                    .build()
+            if (systemWanted) {
+                val minBuffer = AudioRecord.getMinBufferSize(sampleRate, stereoMask, AudioFormat.ENCODING_PCM_16BIT)
+                if (minBuffer > 0) {
+                    val format = AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(stereoMask)
+                        .build()
+                    val captureConfig = AudioPlaybackCaptureConfiguration.Builder(projection)
+                        .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                        .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                        .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+                        .build()
+                    val built = AudioRecord.Builder()
+                        .setAudioFormat(format)
+                        .setBufferSizeInBytes(maxOf(minBuffer * 2, audioSpec.maxInputSizeBytes * 2))
+                        .setAudioPlaybackCaptureConfig(captureConfig)
+                        .build()
+                    if (built.state == AudioRecord.STATE_INITIALIZED) {
+                        sys = built
+                    } else {
+                        runCatching { built.release() }
+                    }
+                }
             }
-            record = built
-
-            if (built.state != AudioRecord.STATE_INITIALIZED) {
-                runCatching { built.release() }
-                record = null
-                return false
+            if (config.microphone) {
+                val minBuffer = AudioRecord.getMinBufferSize(sampleRate, monoMask, AudioFormat.ENCODING_PCM_16BIT)
+                if (minBuffer > 0) {
+                    val format = AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(monoMask)
+                        .build()
+                    val built = AudioRecord.Builder()
+                        .setAudioSource(MediaRecorder.AudioSource.MIC)
+                        .setAudioFormat(format)
+                        .setBufferSizeInBytes(maxOf(minBuffer * 2, audioSpec.maxInputSizeBytes))
+                        .build()
+                    if (built.state == AudioRecord.STATE_INITIALIZED) {
+                        mic = built
+                    } else {
+                        runCatching { built.release() }
+                    }
+                }
             }
+            if (sys == null && mic == null) return false
 
             val created = MediaCodec.createEncoderByType(MIME_AUDIO)
             encoder = created
@@ -256,23 +280,24 @@ class AndroidScreenRecorder(
             created.configure(encoderFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             created.start()
 
-            built.startRecording()
-            if (built.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+            val records = listOfNotNull(sys, mic)
+            records.forEach { it.startRecording() }
+            if (records.any { it.recordingState != AudioRecord.RECORDSTATE_RECORDING }) {
                 runCatching { created.release() }
-                runCatching { built.release() }
-                encoder = null
-                record = null
+                records.forEach { runCatching { it.release() } }
                 return false
             }
         } catch (_: Throwable) {
-            // 音频初始化中途失败（编码器配置 / 启动录音抛异常）：释放已创建的录音与编码器，避免麦克风被长期占用
+            // 音频初始化中途失败：释放已创建的录音与编码器，避免麦克风被长期占用
             runCatching { encoder?.release() }
-            runCatching { record?.release() }
+            runCatching { sys?.release() }
+            runCatching { mic?.release() }
             return false
         }
         audioSampleRate = sampleRate
-        audioChannels = channels
-        audioRecord = record
+        audioChannels = audioSpec.channels
+        systemRecord = sys
+        micRecord = mic
         audioEncoder = encoder
         return true
     }
@@ -349,11 +374,18 @@ class AndroidScreenRecorder(
     }
 
     private fun audioLoop() {
-        val record = audioRecord ?: return
         val encoder = audioEncoder ?: return
+        val sysRec = systemRecord
+        val micRec = micRecord
+        var systemActive = sysRec != null
+        var micActive = micRec != null
         val bytesPerFrame = BYTES_PER_SAMPLE * audioChannels
-        val chunkBytes = (EncoderSpecs.PCM_CHUNK_BYTES / bytesPerFrame) * bytesPerFrame
-        val pcm = ByteArray(chunkBytes)
+        val chunkFrames = EncoderSpecs.PCM_CHUNK_BYTES / bytesPerFrame
+        val stereoBytes = chunkFrames * bytesPerFrame
+        val monoBytes = chunkFrames * BYTES_PER_SAMPLE
+        val systemPcm = ByteArray(stereoBytes)
+        val micPcm = ByteArray(monoBytes)
+        val mixed = ByteArray(stereoBytes)
         var totalFrames = 0L
         var inputEos = false
         var outputEos = false
@@ -365,21 +397,36 @@ class AndroidScreenRecorder(
                     queueAudioEos(encoder, totalFrames)
                     inputEos = true
                 } else {
-                    val read = try {
-                        record.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
-                    } catch (_: Throwable) {
-                        -1
+                    if (systemActive) {
+                        systemActive = readFully(sysRec!!, systemPcm)
+                    }
+                    if (micActive) {
+                        micActive = readFully(micRec!!, micPcm)
                     }
                     if (stopRequested) {
                         queueAudioEos(encoder, totalFrames)
                         inputEos = true
-                    } else if (read > 0) {
-                        val aligned = read - (read % bytesPerFrame)
-                        // 麦克风静音期间把 PCM 原地置零后再编码：音频时间戳连续、音画同步
-                        MicMutePolicy.silencePcm(pcm, aligned, micMuted)
+                    } else if (!systemActive && !micActive) {
+                        // 所有声源被系统断开或录音设备失效：收尾音轨，保留已录画面
+                        if (audioOutcome == AudioCaptureOutcome.OK) {
+                            audioOutcome = AudioCaptureOutcome.ENDED_EARLY
+                        }
+                        queueAudioEos(encoder, totalFrames)
+                        inputEos = true
+                    } else {
+                        val aligned = AudioMixer.mixStereo(
+                            system = if (systemActive) systemPcm else null,
+                            systemLength = stereoBytes,
+                            mic = if (micActive) micPcm else null,
+                            micLength = monoBytes,
+                            micMuted = micMuted,
+                            out = mixed,
+                            systemMuted = systemMuted,
+                        )
+                        val effective = aligned
                         // 暂停期间读出的 PCM 直接丢弃：不送入编码器，音频帧计数不前进
-                        var offset = if (paused) aligned else 0
-                        while (offset < aligned && !stopRequested && !paused) {
+                        var offset = if (paused) effective else 0
+                        while (offset < effective && !stopRequested && !paused) {
                             val inIndex = try {
                                 encoder.dequeueInputBuffer(DEQUEUE_TIMEOUT_US)
                             } catch (_: Throwable) {
@@ -391,8 +438,8 @@ class AndroidScreenRecorder(
                                     runCatching { encoder.queueInputBuffer(inIndex, 0, 0, 0, 0) }
                                 } else {
                                     input.clear()
-                                    val size = minOf(aligned - offset, input.capacity())
-                                    input.put(pcm, offset, size)
+                                    val size = minOf(effective - offset, input.capacity())
+                                    input.put(mixed, offset, size)
                                     val ptsUs = totalFrames * 1_000_000L / audioSampleRate
                                     try {
                                         encoder.queueInputBuffer(inIndex, 0, size, ptsUs, 0)
@@ -404,18 +451,27 @@ class AndroidScreenRecorder(
                                 }
                             }
                         }
-                    } else if (read < 0 && read != AudioRecord.ERROR_INVALID_OPERATION) {
-                        // 内录源被系统断开或录音设备失效：收尾音轨，保留已录画面
-                        if (audioOutcome == AudioCaptureOutcome.OK) {
-                            audioOutcome = AudioCaptureOutcome.ENDED_EARLY
-                        }
-                        queueAudioEos(encoder, totalFrames)
-                        inputEos = true
                     }
                 }
             }
             if (drainAudioOutput(encoder, info)) outputEos = true
         }
+    }
+
+    /** 阻塞读满整块 PCM；返回 false 表示该声源已结束或读取失败。 */
+    private fun readFully(record: AudioRecord, buffer: ByteArray): Boolean {
+        var offset = 0
+        while (offset < buffer.size) {
+            if (stopRequested) return false
+            val read = try {
+                record.read(buffer, offset, buffer.size - offset, AudioRecord.READ_BLOCKING)
+            } catch (_: Throwable) {
+                -1
+            }
+            if (read <= 0) return false
+            offset += read
+        }
+        return true
     }
 
     private fun queueAudioEos(encoder: MediaCodec, totalFrames: Long) {
@@ -550,9 +606,12 @@ class AndroidScreenRecorder(
         runCatching { audioEncoder?.stop() }
         runCatching { audioEncoder?.release() }
         audioEncoder = null
-        runCatching { audioRecord?.stop() }
-        runCatching { audioRecord?.release() }
-        audioRecord = null
+        runCatching { systemRecord?.stop() }
+        runCatching { systemRecord?.release() }
+        systemRecord = null
+        runCatching { micRecord?.stop() }
+        runCatching { micRecord?.release() }
+        micRecord = null
         runCatching { inputSurface?.release() }
         inputSurface = null
         synchronized(muxerLock) {

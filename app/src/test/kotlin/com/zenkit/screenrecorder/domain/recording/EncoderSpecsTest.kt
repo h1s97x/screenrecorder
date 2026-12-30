@@ -12,13 +12,15 @@ class EncoderSpecsTest {
         height: Int = 2400,
         frameRate: Int = 30,
         bitrateBps: Int = 8_000_000,
-        audioMode: AudioSourceMode = AudioSourceMode.SYSTEM,
+        systemAudio: Boolean = true,
+        microphone: Boolean = false,
     ) = RecordingConfig(
         width = width,
         height = height,
         frameRate = frameRate,
         bitrateBps = bitrateBps,
-        audioMode = audioMode,
+        systemAudio = systemAudio,
+        microphone = microphone,
         densityDpi = 420,
     )
 
@@ -44,25 +46,29 @@ class EncoderSpecsTest {
                 resolution = ResolutionPreset.NATIVE,
                 frameRate = FrameRatePreset.F24,
                 bitrate = BitratePreset.LOW,
-                audioMode = AudioSourceMode.NONE,
+                systemAudio = false,
+                microphone = false,
             ),
             RecordingSettings(
                 resolution = ResolutionPreset.P1080,
                 frameRate = FrameRatePreset.F30,
                 bitrate = BitratePreset.STANDARD,
-                audioMode = AudioSourceMode.SYSTEM,
+                systemAudio = true,
+                microphone = false,
             ),
             RecordingSettings(
                 resolution = ResolutionPreset.P720,
                 frameRate = FrameRatePreset.F60,
                 bitrate = BitratePreset.HIGH,
-                audioMode = AudioSourceMode.MICROPHONE,
+                systemAudio = false,
+                microphone = true,
             ),
             RecordingSettings(
                 resolution = ResolutionPreset.P480,
                 frameRate = FrameRatePreset.F24,
                 bitrate = BitratePreset.LOW,
-                audioMode = AudioSourceMode.NONE,
+                systemAudio = true,
+                microphone = true,
             ),
         )
         settingsList.forEach { settings ->
@@ -78,22 +84,17 @@ class EncoderSpecsTest {
     }
 
     @Test
-    fun audioSpecMatchesSourceMode() {
-        val system = EncoderSpecs.audio(AudioSourceMode.SYSTEM)
-        assertEquals(
-            AudioEncoderSpec(
-                sampleRate = 48_000,
-                channels = 2,
-                bitrateBps = RecordingFormatter.AUDIO_BITRATE_BPS,
-                maxInputSizeBytes = 4_096,
-            ),
-            system,
+    fun audioSpecIsSingleStereoAacForAllSourceCombinations() {
+        val expected = AudioEncoderSpec(
+            sampleRate = 48_000,
+            channels = 2,
+            bitrateBps = RecordingFormatter.AUDIO_BITRATE_BPS,
+            maxInputSizeBytes = EncoderSpecs.PCM_CHUNK_BYTES,
         )
-        val mic = EncoderSpecs.audio(AudioSourceMode.MICROPHONE)
-        assertEquals(1, mic?.channels)
-        assertEquals(48_000, mic?.sampleRate)
-        assertEquals(RecordingFormatter.AUDIO_BITRATE_BPS, mic?.bitrateBps)
-        assertNull(EncoderSpecs.audio(AudioSourceMode.NONE))
+        assertEquals(expected, EncoderSpecs.audio(systemAudio = true, microphone = false))
+        assertEquals(expected, EncoderSpecs.audio(systemAudio = false, microphone = true))
+        assertEquals(expected, EncoderSpecs.audio(systemAudio = true, microphone = true))
+        assertNull(EncoderSpecs.audio(systemAudio = false, microphone = false))
     }
 
     @Test

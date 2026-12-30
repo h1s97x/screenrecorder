@@ -12,7 +12,8 @@ class RecordingRotationTest {
         height = 2400,
         frameRate = 30,
         bitrateBps = 8_000_000,
-        audioMode = AudioSourceMode.SYSTEM,
+        systemAudio = true,
+        microphone = true,
         densityDpi = 420,
     )
 
@@ -59,7 +60,8 @@ class RecordingRotationTest {
         assertEquals(config.width, rotated.height)
         assertEquals(config.frameRate, rotated.frameRate)
         assertEquals(config.bitrateBps, rotated.bitrateBps)
-        assertEquals(config.audioMode, rotated.audioMode)
+        assertEquals(config.systemAudio, rotated.systemAudio)
+        assertEquals(config.microphone, rotated.microphone)
         assertEquals(config.densityDpi, rotated.densityDpi)
     }
 

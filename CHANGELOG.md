@@ -8,6 +8,8 @@ The format is based on Keep a Changelog.
 
 ### Added
 
+- 系统声音与麦克风独立开关：设置改为「录制系统声音」（AudioPlaybackCapture，Android 10+）与「录制麦克风声音」两个独立开关，可同时开启；两路 `AudioRecord`（系统立体声 + 麦克风单声道）经 `AudioMixer` 混成一路 48kHz 立体声 AAC 音轨，单路增益叠加并限幅；录制中可在浮窗 / 首页 / 通知分别静音或恢复已开启的声源（静音段写入静音 PCM 保持时间线连续），暂停与旋转重建保持状态；保留旧版 `audio_mode` 读取并迁移为双开关；Android 10 以下自动关闭系统声音开关、麦克风仍独立可用；新增 `AudioMixerTest` 9 项并更新配置 / 设置 / 编码 / 静音 / 旋转 / ViewModel 单测。
+
 - 录制中麦克风静音开关：选择麦克风声源录制时，首页主卡片新增麦克风静音 / 恢复圆形按钮，通知栏提供「静音 / 取消静音」操作，一键切换且不中断录制；静音状态写入界面状态与通知，旋转重建后保持静音；新增中英文界面与通知文案。
 - 录制引擎支持麦克风静音：选择麦克风声源时可在录制中一键静音 / 恢复，静音期间读到的 PCM 置零后继续送入 AAC 编码器，保持音频时间戳连续与音画同步且不中断录制；新增 `MicMutePolicy` 与 `MicMutePolicyTest` 6 项单测。
 - 录制中旋转屏幕自动重建编码器：监听屏幕方向变化（`DisplayListener` 与 `onConfigurationChanged`），检测到横竖屏切换后封口并静默保存当前分段，再用同一 MediaProjection 按互换后的宽高启动新分段，避免画面拉伸 / 黑边；旋转前、后各保存为独立 MP4（不合并为单文件），新分段启动失败时保留已保存分段并提示；新增 `RecordingRotation` 与 `RecordingRotationTest` 8 项单测。

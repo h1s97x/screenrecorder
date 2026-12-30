@@ -13,7 +13,8 @@ class RecordingConfigResolverTest {
             resolution = ResolutionPreset.P720,
             frameRate = FrameRatePreset.F60,
             bitrate = BitratePreset.LOW,
-            audioMode = AudioSourceMode.SYSTEM,
+            systemAudio = true,
+            microphone = false,
         )
         val config = RecordingConfigResolver.resolve(
             settings = settings,
@@ -28,7 +29,8 @@ class RecordingConfigResolverTest {
                 height = 1600,
                 frameRate = 60,
                 bitrateBps = 4_000_000,
-                audioMode = AudioSourceMode.SYSTEM,
+                systemAudio = true,
+                microphone = false,
                 densityDpi = 420,
             ),
             config,
@@ -36,40 +38,73 @@ class RecordingConfigResolverTest {
     }
 
     @Test
-    fun systemAudioFallsBackToNoneBelowAndroid10() {
-        val settings = RecordingSettings(resolution = ResolutionPreset.NATIVE, audioMode = AudioSourceMode.SYSTEM)
+    fun systemAudioFallsBackToOffBelowAndroid10() {
+        val settings = RecordingSettings(
+            resolution = ResolutionPreset.NATIVE,
+            systemAudio = true,
+            microphone = false,
+        )
         val config = RecordingConfigResolver.resolve(settings, 1080, 2400, 420, sdkInt = 28)
-        assertEquals(AudioSourceMode.NONE, config.audioMode)
+        assertFalse(config.systemAudio)
+        assertFalse(config.microphone)
+        assertFalse(config.hasAudio)
     }
 
     @Test
-    fun microphoneStaysOnOldSystems() {
-        val settings = RecordingSettings(resolution = ResolutionPreset.NATIVE, audioMode = AudioSourceMode.MICROPHONE)
-        val config = RecordingConfigResolver.resolve(settings, 1080, 2400, 420, sdkInt = 26)
-        assertEquals(AudioSourceMode.MICROPHONE, config.audioMode)
+    fun microphoneStaysOnWhileSystemDropsBelowAndroid10() {
+        val settings = RecordingSettings(
+            resolution = ResolutionPreset.NATIVE,
+            systemAudio = true,
+            microphone = true,
+        )
+        val config = RecordingConfigResolver.resolve(settings, 1080, 2400, 420, sdkInt = 28)
+        assertFalse(config.systemAudio)
+        assertTrue(config.microphone)
+        assertTrue(config.hasAudio)
     }
 
     @Test
-    fun audioModePolicySupportsSystemOnlyFromApi29() {
-        assertFalse(AudioModePolicy.isSupported(AudioSourceMode.SYSTEM, 28))
-        assertTrue(AudioModePolicy.isSupported(AudioSourceMode.SYSTEM, 29))
-        assertTrue(AudioModePolicy.isSupported(AudioSourceMode.MICROPHONE, 26))
-        assertTrue(AudioModePolicy.isSupported(AudioSourceMode.NONE, 26))
+    fun bothSwitchesCanBeOnAtTheSameTime() {
+        val config = RecordingConfigResolver.resolve(
+            RecordingSettings(systemAudio = true, microphone = true),
+            1080, 2400, 420, sdkInt = 34,
+        )
+        assertTrue(config.systemAudio)
+        assertTrue(config.microphone)
     }
 
     @Test
-    fun audioModePolicyEffectiveFallsBackToNone() {
-        assertEquals(AudioSourceMode.NONE, AudioModePolicy.effective(AudioSourceMode.SYSTEM, 28))
-        assertEquals(AudioSourceMode.SYSTEM, AudioModePolicy.effective(AudioSourceMode.SYSTEM, 34))
-        assertEquals(AudioSourceMode.NONE, AudioModePolicy.effective(AudioSourceMode.NONE, 34))
+    fun audioSourcePolicySupportsSystemOnlyFromApi29() {
+        assertFalse(AudioSourcePolicy.isSystemSupported(26))
+        assertFalse(AudioSourcePolicy.isSystemSupported(28))
+        assertTrue(AudioSourcePolicy.isSystemSupported(29))
+        assertTrue(AudioSourcePolicy.isSystemSupported(34))
     }
 
     @Test
-    fun audioPermissionNeededOnlyForEffectiveAudioModes() {
-        assertFalse(AudioModePolicy.needsAudioPermission(AudioSourceMode.SYSTEM, 28))
-        assertTrue(AudioModePolicy.needsAudioPermission(AudioSourceMode.SYSTEM, 29))
-        assertTrue(AudioModePolicy.needsAudioPermission(AudioSourceMode.MICROPHONE, 26))
-        assertFalse(AudioModePolicy.needsAudioPermission(AudioSourceMode.NONE, 34))
+    fun audioSourcePolicyEffectiveKeepsIndependentSwitches() {
+        assertEquals(AudioSelection(false, false), AudioSourcePolicy.effective(true, false, 28))
+        assertEquals(AudioSelection(false, true), AudioSourcePolicy.effective(true, true, 28))
+        assertEquals(AudioSelection(true, false), AudioSourcePolicy.effective(true, false, 29))
+        assertEquals(AudioSelection(true, true), AudioSourcePolicy.effective(true, true, 34))
+        assertEquals(AudioSelection(false, true), AudioSourcePolicy.effective(false, true, 34))
+        assertEquals(AudioSelection(false, false), AudioSourcePolicy.effective(false, false, 34))
+    }
+
+    @Test
+    fun audioPermissionNeededOnlyForEffectiveAudioSources() {
+        assertFalse(AudioSourcePolicy.needsAudioPermission(system = true, microphone = false, sdkInt = 28))
+        assertTrue(AudioSourcePolicy.needsAudioPermission(system = true, microphone = false, sdkInt = 29))
+        assertTrue(AudioSourcePolicy.needsAudioPermission(system = false, microphone = true, sdkInt = 26))
+        assertFalse(AudioSourcePolicy.needsAudioPermission(system = false, microphone = false, sdkInt = 34))
+    }
+
+    @Test
+    fun legacyAudioModeMigratesToIndependentSwitches() {
+        assertEquals(AudioSelection(true, false), AudioSourcePolicy.fromLegacy(AudioSourceMode.SYSTEM))
+        assertEquals(AudioSelection(false, true), AudioSourcePolicy.fromLegacy(AudioSourceMode.MICROPHONE))
+        assertEquals(AudioSelection(false, false), AudioSourcePolicy.fromLegacy(AudioSourceMode.NONE))
+        assertEquals(AudioSelection(false, false), AudioSourcePolicy.fromLegacy(null))
     }
 
     @Test
@@ -93,7 +128,8 @@ class RecordingConfigResolverTest {
                 height = 2400,
                 frameRate = 30,
                 bitrateBps = 8_000_000,
-                audioMode = AudioSourceMode.SYSTEM,
+                systemAudio = true,
+                microphone = false,
                 densityDpi = 420,
             ),
             config,
@@ -107,48 +143,36 @@ class RecordingConfigResolverTest {
                 resolution = ResolutionPreset.P480,
                 frameRate = FrameRatePreset.F24,
                 bitrate = BitratePreset.LOW,
-                audioMode = AudioSourceMode.NONE,
+                systemAudio = false,
+                microphone = false,
             ),
             1080, 2400, 440, sdkInt = 29,
         )
-        assertEquals(RecordingConfig(480, 1068, 24, 4_000_000, AudioSourceMode.NONE, 440), low)
+        assertEquals(RecordingConfig(480, 1068, 24, 4_000_000, false, false, 440), low)
 
         val high = RecordingConfigResolver.resolve(
             RecordingSettings(
                 resolution = ResolutionPreset.P720,
                 frameRate = FrameRatePreset.F60,
                 bitrate = BitratePreset.HIGH,
-                audioMode = AudioSourceMode.MICROPHONE,
+                systemAudio = true,
+                microphone = true,
             ),
             2400, 1080, 320, sdkInt = 26,
         )
-        assertEquals(RecordingConfig(1600, 720, 60, 16_000_000, AudioSourceMode.MICROPHONE, 320), high)
+        assertEquals(RecordingConfig(1600, 720, 60, 16_000_000, false, true, 320), high)
     }
 
     @Test
-    fun systemAudioPolicySwitchesBetweenApi28And29() {
-        assertFalse(AudioModePolicy.isSupported(AudioSourceMode.SYSTEM, 27))
-        assertFalse(AudioModePolicy.isSupported(AudioSourceMode.SYSTEM, 28))
-        assertTrue(AudioModePolicy.isSupported(AudioSourceMode.SYSTEM, 29))
-        assertTrue(AudioModePolicy.isSupported(AudioSourceMode.SYSTEM, 30))
-        assertFalse(AudioModePolicy.needsAudioPermission(AudioSourceMode.SYSTEM, 28))
-        assertTrue(AudioModePolicy.needsAudioPermission(AudioSourceMode.SYSTEM, 29))
-    }
-
-    @Test
-    fun noneAndMicrophoneNeverFallBack() {
-        AudioSourceMode.entries.filter { it != AudioSourceMode.SYSTEM }.forEach { mode ->
-            listOf(26, 28, 29, 34).forEach { sdk ->
-                assertEquals(mode, AudioModePolicy.effective(mode, sdk), "mode=$mode sdk=$sdk")
-            }
-        }
-    }
-
-    @Test
-    fun countdownAndGuideFlagsDoNotAffectConfig() {
+    fun toggleFlagsDoNotAffectConfig() {
         val base = RecordingConfigResolver.resolve(RecordingSettings(), 1080, 2400, 420, 34)
         val tweaked = RecordingConfigResolver.resolve(
-            RecordingSettings(countdown = CountdownPreset.TEN, projectionGuideDismissed = true),
+            RecordingSettings(
+                countdown = CountdownPreset.TEN,
+                projectionGuideDismissed = true,
+                screenOffPause = false,
+                floatingControls = false,
+            ),
             1080, 2400, 420, 34,
         )
         assertEquals(base, tweaked)

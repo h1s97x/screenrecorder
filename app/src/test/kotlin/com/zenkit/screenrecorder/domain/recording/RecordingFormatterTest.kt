@@ -53,11 +53,10 @@ class RecordingFormatterTest {
 
     @Test
     fun estimatesBytesPerMinuteIncludingAudioBitrate() {
-        assertEquals(60_960_000L, RecordingFormatter.estimateBytesPerMinute(8_000_000, AudioSourceMode.SYSTEM))
-        assertEquals(60_960_000L, RecordingFormatter.estimateBytesPerMinute(8_000_000, AudioSourceMode.MICROPHONE))
-        assertEquals(60_000_000L, RecordingFormatter.estimateBytesPerMinute(8_000_000, AudioSourceMode.NONE))
-        assertEquals(30_960_000L, RecordingFormatter.estimateBytesPerMinute(4_000_000, AudioSourceMode.SYSTEM))
-        assertEquals(120_000_000L, RecordingFormatter.estimateBytesPerMinute(16_000_000, AudioSourceMode.NONE))
+        assertEquals(60_960_000L, RecordingFormatter.estimateBytesPerMinute(8_000_000, hasAudio = true))
+        assertEquals(60_000_000L, RecordingFormatter.estimateBytesPerMinute(8_000_000, hasAudio = false))
+        assertEquals(30_960_000L, RecordingFormatter.estimateBytesPerMinute(4_000_000, hasAudio = true))
+        assertEquals(120_000_000L, RecordingFormatter.estimateBytesPerMinute(16_000_000, hasAudio = false))
     }
 
     @Test
@@ -108,10 +107,10 @@ class RecordingFormatterTest {
     @Test
     fun estimatesBytesPerMinuteHandlesZeroAndNegativeBitrate() {
         assertEquals(128_000, RecordingFormatter.AUDIO_BITRATE_BPS)
-        assertEquals(0L, RecordingFormatter.estimateBytesPerMinute(0, AudioSourceMode.NONE))
-        assertEquals(960_000L, RecordingFormatter.estimateBytesPerMinute(0, AudioSourceMode.MICROPHONE))
-        assertEquals(0L, RecordingFormatter.estimateBytesPerMinute(-100, AudioSourceMode.NONE))
-        assertEquals(960_000L, RecordingFormatter.estimateBytesPerMinute(-100, AudioSourceMode.SYSTEM))
+        assertEquals(0L, RecordingFormatter.estimateBytesPerMinute(0, hasAudio = false))
+        assertEquals(960_000L, RecordingFormatter.estimateBytesPerMinute(0, hasAudio = true))
+        assertEquals(0L, RecordingFormatter.estimateBytesPerMinute(-100, hasAudio = false))
+        assertEquals(960_000L, RecordingFormatter.estimateBytesPerMinute(-100, hasAudio = true))
     }
 
     @Test

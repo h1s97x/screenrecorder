@@ -34,6 +34,7 @@ enum class BitratePreset(val key: String, val bps: Int) {
     }
 }
 
+/** 旧版本单一「声音来源」设置值，仅用于读取历史持久化数据并迁移为系统声音 / 麦克风两个独立开关。 */
 enum class AudioSourceMode(val key: String) {
     SYSTEM("system"),
     MICROPHONE("microphone"),
@@ -82,17 +83,33 @@ object VideoSizeCalculator {
     }
 }
 
-object AudioModePolicy {
+/** 系统声音与麦克风是两个独立开关，可同时开启；系统声音需要 Android 10+（AudioPlaybackCapture）。 */
+data class AudioSelection(
+    val system: Boolean,
+    val microphone: Boolean,
+) {
+    val hasAudio: Boolean get() = system || microphone
+}
+
+object AudioSourcePolicy {
+    const val SYSTEM_MIN_SDK = 29
+
     /** AudioPlaybackCapture 从 Android 10（API 29）开始提供。 */
-    fun isSupported(mode: AudioSourceMode, sdkInt: Int): Boolean =
-        mode != AudioSourceMode.SYSTEM || sdkInt >= 29
+    fun isSystemSupported(sdkInt: Int): Boolean = sdkInt >= SYSTEM_MIN_SDK
 
-    /** 低版本系统上选择「系统内录」时降级为静音，而不是偷偷改用麦克风。 */
-    fun effective(mode: AudioSourceMode, sdkInt: Int): AudioSourceMode =
-        if (isSupported(mode, sdkInt)) mode else AudioSourceMode.NONE
+    /** 低版本系统上系统声音开关降级为关闭，麦克风开关不受影响，不会偷偷改用其他声源。 */
+    fun effective(system: Boolean, microphone: Boolean, sdkInt: Int): AudioSelection =
+        AudioSelection(system = system && isSystemSupported(sdkInt), microphone = microphone)
 
-    fun needsAudioPermission(mode: AudioSourceMode, sdkInt: Int): Boolean =
-        effective(mode, sdkInt) != AudioSourceMode.NONE
+    fun needsAudioPermission(system: Boolean, microphone: Boolean, sdkInt: Int): Boolean =
+        effective(system, microphone, sdkInt).hasAudio
+
+    /** 旧版单一声音来源到双开关的迁移映射。 */
+    fun fromLegacy(mode: AudioSourceMode?): AudioSelection = when (mode) {
+        AudioSourceMode.SYSTEM -> AudioSelection(system = true, microphone = false)
+        AudioSourceMode.MICROPHONE -> AudioSelection(system = false, microphone = true)
+        AudioSourceMode.NONE, null -> AudioSelection(system = false, microphone = false)
+    }
 }
 
 /** 交给编码管线的一次录制参数。 */
@@ -101,9 +118,12 @@ data class RecordingConfig(
     val height: Int,
     val frameRate: Int,
     val bitrateBps: Int,
-    val audioMode: AudioSourceMode,
+    val systemAudio: Boolean,
+    val microphone: Boolean,
     val densityDpi: Int,
-)
+) {
+    val hasAudio: Boolean get() = systemAudio || microphone
+}
 
 object RecordingConfigResolver {
     fun resolve(
@@ -114,12 +134,14 @@ object RecordingConfigResolver {
         sdkInt: Int,
     ): RecordingConfig {
         val size = VideoSizeCalculator.resolve(screenWidth, screenHeight, settings.resolution)
+        val audio = AudioSourcePolicy.effective(settings.systemAudio, settings.microphone, sdkInt)
         return RecordingConfig(
             width = size.width,
             height = size.height,
             frameRate = settings.frameRate.fps,
             bitrateBps = settings.bitrate.bps,
-            audioMode = AudioModePolicy.effective(settings.audioMode, sdkInt),
+            systemAudio = audio.system,
+            microphone = audio.microphone,
             densityDpi = densityDpi,
         )
     }

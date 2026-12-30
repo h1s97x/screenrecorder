@@ -21,6 +21,7 @@ data class AudioEncoderSpec(
 object EncoderSpecs {
     const val VIDEO_I_FRAME_INTERVAL_SECONDS = 1
     const val AUDIO_SAMPLE_RATE = 48_000
+    const val AUDIO_CHANNELS = 2
     const val PCM_CHUNK_BYTES = 4_096
 
     fun video(config: RecordingConfig): VideoEncoderSpec {
@@ -37,16 +38,12 @@ object EncoderSpecs {
         )
     }
 
-    /** 未请求声音时返回 null；系统内录为双声道，麦克风为单声道。 */
-    fun audio(audioMode: AudioSourceMode): AudioEncoderSpec? {
-        val channels = when (audioMode) {
-            AudioSourceMode.SYSTEM -> 2
-            AudioSourceMode.MICROPHONE -> 1
-            AudioSourceMode.NONE -> return null
-        }
+    /** 未请求声音时返回 null；系统声音与麦克风双开时混合进同一条立体声 AAC 音轨。 */
+    fun audio(systemAudio: Boolean, microphone: Boolean): AudioEncoderSpec? {
+        if (!systemAudio && !microphone) return null
         return AudioEncoderSpec(
             sampleRate = AUDIO_SAMPLE_RATE,
-            channels = channels,
+            channels = AUDIO_CHANNELS,
             bitrateBps = RecordingFormatter.AUDIO_BITRATE_BPS,
             maxInputSizeBytes = PCM_CHUNK_BYTES,
         )

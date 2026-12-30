@@ -57,9 +57,9 @@ object RecordingFormatter {
         }
     }
 
-    /** 预计每分钟文件大小：视频码率 + 128 kbps AAC 音频（有声音时）。 */
-    fun estimateBytesPerMinute(videoBitrateBps: Int, audioMode: AudioSourceMode): Long {
-        val audio = if (audioMode == AudioSourceMode.NONE) 0 else AUDIO_BITRATE_BPS
+    /** 预计每分钟文件大小：视频码率 + 128 kbps AAC 音频（系统声音 / 麦克风任一开启时合成一条音轨）。 */
+    fun estimateBytesPerMinute(videoBitrateBps: Int, hasAudio: Boolean): Long {
+        val audio = if (hasAudio) AUDIO_BITRATE_BPS else 0
         return (videoBitrateBps.coerceAtLeast(0).toLong() + audio) * 60L / 8L
     }
 

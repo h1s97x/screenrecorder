@@ -2,7 +2,9 @@ package com.zenkit.screenrecorder.domain.recording
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class RecordingSettingsCodecTest {
 
@@ -12,13 +14,25 @@ class RecordingSettingsCodecTest {
             resolution = ResolutionPreset.P480,
             frameRate = FrameRatePreset.F60,
             bitrate = BitratePreset.HIGH,
-            audioMode = AudioSourceMode.MICROPHONE,
+            systemAudio = false,
+            microphone = true,
             countdown = CountdownPreset.FIVE,
             projectionGuideDismissed = true,
+            screenOffPause = false,
+            floatingControls = false,
         )
         val stored = RecordingSettingsCodec.encode(settings)
         val decoded = RecordingSettingsCodec.decode { stored[it] }
         assertEquals(settings, decoded)
+    }
+
+    @Test
+    fun bothAudioSwitchesRoundTripTogether() {
+        val settings = RecordingSettings(systemAudio = true, microphone = true)
+        val stored = RecordingSettingsCodec.encode(settings)
+        val decoded = RecordingSettingsCodec.decode { stored[it] }
+        assertTrue(decoded.systemAudio)
+        assertTrue(decoded.microphone)
     }
 
     @Test
@@ -33,9 +47,13 @@ class RecordingSettingsCodecTest {
             RecordingSettingsCodec.KEY_RESOLUTION to "8k",
             RecordingSettingsCodec.KEY_FRAME_RATE to "120",
             RecordingSettingsCodec.KEY_BITRATE to "ultra",
+            RecordingSettingsCodec.KEY_SYSTEM_AUDIO to "maybe",
+            RecordingSettingsCodec.KEY_MICROPHONE to "1",
             RecordingSettingsCodec.KEY_AUDIO_MODE to "bluetooth",
             RecordingSettingsCodec.KEY_COUNTDOWN to "7",
             RecordingSettingsCodec.KEY_PROJECTION_GUIDE_DISMISSED to "maybe",
+            RecordingSettingsCodec.KEY_SCREEN_OFF_PAUSE to "enabled",
+            RecordingSettingsCodec.KEY_FLOATING_CONTROLS to "off",
         )
         val decoded = RecordingSettingsCodec.decode { bad[it] }
         assertEquals(RecordingSettings(), decoded)
@@ -52,7 +70,35 @@ class RecordingSettingsCodecTest {
         assertEquals(ResolutionPreset.P720, decoded.resolution)
         assertEquals(FrameRatePreset.F30, decoded.frameRate)
         assertEquals(BitratePreset.STANDARD, decoded.bitrate)
-        assertEquals(AudioSourceMode.NONE, decoded.audioMode)
+        assertFalse(decoded.systemAudio)
+        assertFalse(decoded.microphone)
+    }
+
+    @Test
+    fun legacyAudioModeMigratesWhenNewKeysAbsent() {
+        val system = RecordingSettingsCodec.decode { mapOf(RecordingSettingsCodec.KEY_AUDIO_MODE to "system")[it] }
+        assertTrue(system.systemAudio)
+        assertFalse(system.microphone)
+
+        val mic = RecordingSettingsCodec.decode { mapOf(RecordingSettingsCodec.KEY_AUDIO_MODE to "microphone")[it] }
+        assertFalse(mic.systemAudio)
+        assertTrue(mic.microphone)
+
+        val none = RecordingSettingsCodec.decode { mapOf(RecordingSettingsCodec.KEY_AUDIO_MODE to "none")[it] }
+        assertFalse(none.systemAudio)
+        assertFalse(none.microphone)
+    }
+
+    @Test
+    fun newKeysOverrideLegacyAudioMode() {
+        val stored = mapOf(
+            RecordingSettingsCodec.KEY_SYSTEM_AUDIO to "false",
+            RecordingSettingsCodec.KEY_MICROPHONE to "true",
+            RecordingSettingsCodec.KEY_AUDIO_MODE to "system",
+        )
+        val decoded = RecordingSettingsCodec.decode { stored[it] }
+        assertFalse(decoded.systemAudio)
+        assertTrue(decoded.microphone)
     }
 
     @Test
@@ -83,15 +129,31 @@ class RecordingSettingsCodecTest {
     }
 
     @Test
+    fun toggleFlagsAreStrictBooleanAndPersist() {
+        val stored = mapOf(
+            RecordingSettingsCodec.KEY_SCREEN_OFF_PAUSE to "false",
+            RecordingSettingsCodec.KEY_FLOATING_CONTROLS to "true",
+        )
+        val decoded = RecordingSettingsCodec.decode { stored[it] }
+        assertFalse(decoded.screenOffPause)
+        assertTrue(decoded.floatingControls)
+        assertEquals(true, RecordingSettings().screenOffPause)
+        assertEquals(true, RecordingSettings().floatingControls)
+    }
+
+    @Test
     fun encodeUsesStableKeysAndValues() {
         assertEquals(
             mapOf(
                 "resolution" to "1080p",
                 "frame_rate" to "30",
                 "bitrate" to "standard",
-                "audio_mode" to "system",
+                "system_audio" to "true",
+                "microphone_audio" to "false",
                 "countdown_seconds" to "3",
                 "projection_guide_dismissed" to "false",
+                "screen_off_pause" to "true",
+                "floating_controls" to "true",
             ),
             RecordingSettingsCodec.encode(RecordingSettings()),
         )
@@ -100,18 +162,24 @@ class RecordingSettingsCodecTest {
                 "resolution" to "native",
                 "frame_rate" to "60",
                 "bitrate" to "high",
-                "audio_mode" to "none",
+                "system_audio" to "false",
+                "microphone_audio" to "true",
                 "countdown_seconds" to "10",
                 "projection_guide_dismissed" to "true",
+                "screen_off_pause" to "false",
+                "floating_controls" to "false",
             ),
             RecordingSettingsCodec.encode(
                 RecordingSettings(
                     resolution = ResolutionPreset.NATIVE,
                     frameRate = FrameRatePreset.F60,
                     bitrate = BitratePreset.HIGH,
-                    audioMode = AudioSourceMode.NONE,
+                    systemAudio = false,
+                    microphone = true,
                     countdown = CountdownPreset.TEN,
                     projectionGuideDismissed = true,
+                    screenOffPause = false,
+                    floatingControls = false,
                 ),
             ),
         )
@@ -136,10 +204,6 @@ class RecordingSettingsCodecTest {
             val stored = RecordingSettingsCodec.encode(RecordingSettings(bitrate = preset))
             assertEquals(preset, RecordingSettingsCodec.decode { stored[it] }.bitrate)
         }
-        AudioSourceMode.entries.forEach { preset ->
-            val stored = RecordingSettingsCodec.encode(RecordingSettings(audioMode = preset))
-            assertEquals(preset, RecordingSettingsCodec.decode { stored[it] }.audioMode)
-        }
         CountdownPreset.entries.forEach { preset ->
             val stored = RecordingSettingsCodec.encode(RecordingSettings(countdown = preset))
             assertEquals(preset, RecordingSettingsCodec.decode { stored[it] }.countdown)
@@ -159,8 +223,12 @@ class RecordingSettingsCodecTest {
                 RecordingSettingsCodec.KEY_FRAME_RATE,
                 RecordingSettingsCodec.KEY_BITRATE,
                 RecordingSettingsCodec.KEY_AUDIO_MODE,
+                RecordingSettingsCodec.KEY_SYSTEM_AUDIO,
+                RecordingSettingsCodec.KEY_MICROPHONE,
                 RecordingSettingsCodec.KEY_COUNTDOWN,
                 RecordingSettingsCodec.KEY_PROJECTION_GUIDE_DISMISSED,
+                RecordingSettingsCodec.KEY_SCREEN_OFF_PAUSE,
+                RecordingSettingsCodec.KEY_FLOATING_CONTROLS,
             ),
             asked,
         )
