@@ -11,8 +11,8 @@ enum class RecordingStatus { IDLE, RECORDING, PAUSED, SAVING }
 
 enum class RecordingError { START_FAILED, TOO_SHORT, SAVE_FAILED, RESTART_FAILED, INTERRUPTED }
 
-/** 保存成功但需要提醒用户的问题，例如音轨未能采集导致无声、画质被编码器自动降档。 */
-enum class RecordingWarning { AUDIO_FAILED, VIDEO_ADJUSTED }
+/** 保存成功但需要提醒用户的问题：音轨未能采集 / 缺少录音权限 / 音轨中途中断、画质被编码器自动降档。 */
+enum class RecordingWarning { AUDIO_FAILED, AUDIO_PERMISSION, AUDIO_ENDED_EARLY, VIDEO_ADJUSTED }
 
 /** 已保存到相册的一条录屏。 */
 data class SavedRecording(
@@ -28,7 +28,9 @@ data class SavedRecording(
 
 /** 由音轨采集结果推导保存后的提醒；未请求声音或采集正常时为 null。 */
 fun audioWarningFor(outcome: AudioCaptureOutcome?): RecordingWarning? = when (outcome) {
-    AudioCaptureOutcome.FAILED_START, AudioCaptureOutcome.ENDED_EARLY -> RecordingWarning.AUDIO_FAILED
+    AudioCaptureOutcome.FAILED_PERMISSION -> RecordingWarning.AUDIO_PERMISSION
+    AudioCaptureOutcome.FAILED_START -> RecordingWarning.AUDIO_FAILED
+    AudioCaptureOutcome.ENDED_EARLY -> RecordingWarning.AUDIO_ENDED_EARLY
     AudioCaptureOutcome.DISABLED, AudioCaptureOutcome.OK, null -> null
 }
 

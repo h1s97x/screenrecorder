@@ -183,7 +183,9 @@
     <string name="saved_location">Saved to gallery Movies/ScreenRecorder</string>
     <string name="saved_meta">%1$s · %2$s · %3$s</string>
     <string name="saved_name">%1$s</string>
-    <string name="saved_audio_warning">No audio was captured this time, so a silent video was saved. Check microphone permission or the system audio / microphone switches and try again.</string>
+    <string name="saved_audio_warning">Audio capture could not start this time, so a silent video was saved. Another app may be using the audio input or the selected source is unsupported; close apps using the microphone and try again.</string>
+    <string name="saved_audio_permission_warning">Microphone permission was not granted, so a silent video was saved. Allow microphone access and try again.</string>
+    <string name="saved_audio_ended_warning">Audio capture stopped unexpectedly during the recording, so a silent video was saved (the video itself is unaffected).</string>
     <string name="saved_video_warning">The selected quality exceeds this device\'s encoder capabilities, so the unsupported resolution / frame rate / bitrate was lowered automatically for this recording.</string>
 
     <!-- Messages and errors -->

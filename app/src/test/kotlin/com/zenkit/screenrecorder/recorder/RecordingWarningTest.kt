@@ -25,8 +25,13 @@ class RecordingWarningTest {
     }
 
     @Test
-    fun earlyEndProducesAudioWarning() {
-        assertEquals(RecordingWarning.AUDIO_FAILED, audioWarningFor(AudioCaptureOutcome.ENDED_EARLY))
+    fun permissionFailureProducesPermissionWarning() {
+        assertEquals(RecordingWarning.AUDIO_PERMISSION, audioWarningFor(AudioCaptureOutcome.FAILED_PERMISSION))
+    }
+
+    @Test
+    fun earlyEndProducesEndedWarning() {
+        assertEquals(RecordingWarning.AUDIO_ENDED_EARLY, audioWarningFor(AudioCaptureOutcome.ENDED_EARLY))
     }
 
     @Test
@@ -59,6 +64,12 @@ class RecordingWarningTest {
             AudioCaptureOutcome.ENDED_EARLY,
             setOf(VideoAdjustment.SIZE, VideoAdjustment.FRAME_RATE),
         )
-        assertEquals(listOf(RecordingWarning.AUDIO_FAILED, RecordingWarning.VIDEO_ADJUSTED), warnings)
+        assertEquals(listOf(RecordingWarning.AUDIO_ENDED_EARLY, RecordingWarning.VIDEO_ADJUSTED), warnings)
+    }
+
+    @Test
+    fun savedWarningsUsePermissionWarningWhenPermissionMissing() {
+        val warnings = savedWarningsFor(AudioCaptureOutcome.FAILED_PERMISSION, emptySet())
+        assertEquals(listOf(RecordingWarning.AUDIO_PERMISSION), warnings)
     }
 }

@@ -924,6 +924,16 @@ private fun SavedCard(
                         tint = scheme.error,
                     )
 
+                    RecordingWarning.AUDIO_PERMISSION -> InfoBanner(
+                        text = stringResource(R.string.saved_audio_permission_warning),
+                        tint = scheme.error,
+                    )
+
+                    RecordingWarning.AUDIO_ENDED_EARLY -> InfoBanner(
+                        text = stringResource(R.string.saved_audio_ended_warning),
+                        tint = scheme.error,
+                    )
+
                     RecordingWarning.VIDEO_ADJUSTED -> InfoBanner(
                         text = stringResource(R.string.saved_video_warning),
                         tint = scheme.error,

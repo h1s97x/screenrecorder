@@ -183,7 +183,9 @@
     <string name="saved_location">已保存到相册 Movies/ScreenRecorder</string>
     <string name="saved_meta">%1$s · %2$s · %3$s</string>
     <string name="saved_name">%1$s</string>
-    <string name="saved_audio_warning">本次未能采集到声音，已保存为无声视频。请检查麦克风权限或系统声音 / 麦克风开关设置后重试。</string>
+    <string name="saved_audio_warning">本次未能启动声音采集，已保存为无声视频。可能是录音通道被其他应用占用或设备不支持所选音源，请关闭占用录音的应用后重试。</string>
+    <string name="saved_audio_permission_warning">未授予录音权限，已保存为无声视频。请允许麦克风权限后重试。</string>
+    <string name="saved_audio_ended_warning">录制中途声音采集意外中断，已保存为无声视频（其余画面不受影响）。</string>
     <string name="saved_video_warning">所选画质超出本机编码器能力，已自动降低分辨率 / 帧率 / 码率中的超限项后录制。</string>
 
     <!-- 提示与错误 -->

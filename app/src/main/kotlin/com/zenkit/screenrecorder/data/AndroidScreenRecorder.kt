@@ -26,8 +26,8 @@ import com.zenkit.screenrecorder.domain.recording.VideoAdjustment
 import java.io.File
 import java.nio.ByteBuffer
 
-/** 本次录制的音轨结果：未请求、正常、启动失败（降级为无声）、录制中途中断。 */
-enum class AudioCaptureOutcome { DISABLED, OK, FAILED_START, ENDED_EARLY }
+/** 本次录制的音轨结果：未请求、正常、启动失败（降级为无声）、缺少录音权限、录制中途中断。 */
+enum class AudioCaptureOutcome { DISABLED, OK, FAILED_START, FAILED_PERMISSION, ENDED_EARLY }
 
 interface ScreenRecorderEngine {
     /** 启动编码管线并开始采集；失败时抛出异常且自清理。 */
@@ -105,6 +105,7 @@ class AndroidScreenRecorder(
     private var audioEnabled = false
     private var audioSampleRate = 48_000
     private var audioChannels = 2
+    private var audioStartFailure: AudioCaptureOutcome = AudioCaptureOutcome.FAILED_START
 
     private val muxerLock = Any()
     private var videoFormat: MediaFormat? = null
@@ -136,7 +137,7 @@ class AndroidScreenRecorder(
             audioOutcome = when {
                 !config.hasAudio -> AudioCaptureOutcome.DISABLED
                 audioReady -> AudioCaptureOutcome.OK
-                else -> AudioCaptureOutcome.FAILED_START
+                else -> audioStartFailure
             }
             createVirtualDisplay(projection)
             started = true
@@ -233,6 +234,7 @@ class AndroidScreenRecorder(
     }
 
     private fun setupAudio(projection: MediaProjection): Boolean {
+        audioStartFailure = AudioCaptureOutcome.FAILED_START
         val systemWanted = config.systemAudio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         if (!systemWanted && !config.microphone) return false
         val audioSpec = EncoderSpecs.audio(systemWanted, config.microphone) ?: return false
@@ -309,6 +311,13 @@ class AndroidScreenRecorder(
                 records.forEach { runCatching { it.release() } }
                 return false
             }
+        } catch (_: SecurityException) {
+            // 缺少 RECORD_AUDIO 权限：单独标记，保存结果里提示用户去授权
+            runCatching { encoder?.release() }
+            runCatching { sys?.release() }
+            runCatching { mic?.release() }
+            audioStartFailure = AudioCaptureOutcome.FAILED_PERMISSION
+            return false
         } catch (_: Throwable) {
             // 音频初始化中途失败：释放已创建的录音与编码器，避免麦克风被长期占用
             runCatching { encoder?.release() }
