@@ -31,6 +31,8 @@ import com.zenkit.screenrecorder.domain.recording.ProjectionLifecyclePolicy
 import com.zenkit.screenrecorder.domain.recording.ProjectionRevokeAction
 import com.zenkit.screenrecorder.domain.recording.RecordingConfig
 import com.zenkit.screenrecorder.domain.recording.RecordingNaming
+import com.zenkit.screenrecorder.domain.recording.RecordingQuality
+import com.zenkit.screenrecorder.domain.recording.RecordingQualityPolicy
 import com.zenkit.screenrecorder.domain.recording.RecordingRotation
 import com.zenkit.screenrecorder.domain.recording.RecordingSession
 import com.zenkit.screenrecorder.domain.recording.RecordingSessionStore
@@ -80,7 +82,10 @@ class ScreenRecordingService : Service() {
     private var pendingStopAfterRebuild = false
     private var pendingResizeWidth = 0
     private var pendingResizeHeight = 0
+    private var pendingQuality: RecordingQuality? = null
     private var resolutionPreset: ResolutionPreset = ResolutionPreset.NATIVE
+    private var sourceWidth = 0
+    private var sourceHeight = 0
     private var micMuted = false
     private var systemMuted = false
     private var screenOffPauseEnabled = true
@@ -99,6 +104,7 @@ class ScreenRecordingService : Service() {
             ACTION_TOGGLE_PAUSE -> togglePause()
             ACTION_TOGGLE_MIC_MUTE -> toggleMicMute()
             ACTION_TOGGLE_SYSTEM_AUDIO -> toggleSystemAudio()
+            ACTION_UPDATE_QUALITY -> handleQualityChange(intent)
             else -> if (engine == null && !stopping) stopSelf()
         }
         // 不自动重建：MediaProjection 授权令牌不可复用，进程重建后无法恢复投屏；
@@ -123,13 +129,13 @@ class ScreenRecordingService : Service() {
             systemAudio = intent.getBooleanExtra(EXTRA_SYSTEM_AUDIO, false),
             microphone = intent.getBooleanExtra(EXTRA_MICROPHONE, false),
             densityDpi = intent.getIntExtra(EXTRA_DENSITY_DPI, 320),
+            micNoiseSuppression = intent.getBooleanExtra(EXTRA_MIC_NOISE_SUPPRESSION, true),
         )
         if (resultCode != Activity.RESULT_OK || resultData == null || config.width <= 0 || config.height <= 0) {
             failStart()
             return
         }
         width = config.width
-            micNoiseSuppression = intent.getBooleanExtra(EXTRA_MIC_NOISE_SUPPRESSION, true),
         height = config.height
         recordingConfig = config
         segmentStartActiveMs = 0L
@@ -137,7 +143,10 @@ class ScreenRecordingService : Service() {
         pendingStopAfterRebuild = false
         pendingResizeWidth = 0
         pendingResizeHeight = 0
+        pendingQuality = null
         resolutionPreset = ResolutionPreset.fromKey(intent.getStringExtra(EXTRA_RESOLUTION)) ?: ResolutionPreset.NATIVE
+        sourceWidth = intent.getIntExtra(EXTRA_SOURCE_WIDTH, 0).takeIf { it > 0 } ?: config.width
+        sourceHeight = intent.getIntExtra(EXTRA_SOURCE_HEIGHT, 0).takeIf { it > 0 } ?: config.height
         micMuted = false
         systemMuted = false
         screenOffPaused = false
@@ -540,12 +549,42 @@ class ScreenRecordingService : Service() {
             screenHeight,
         )
         if (!flipped) return
+        val previousSourceWidth = sourceWidth
+        sourceWidth = sourceHeight
+        sourceHeight = previousSourceWidth
         startSegmentRebuild(RecordingRotation.rotate(currentConfig))
+    }
+
+    /** 录制中切换清晰度 / 帧率 / 码率：封口当前分段并按新参数重建编码器。 */
+    private fun handleQualityChange(intent: Intent) {
+        if (destroyed || projectionRevoked || stopping) return
+        val currentConfig = recordingConfig ?: return
+        val selection = RecordingQuality(
+            resolution = ResolutionPreset.fromKey(intent.getStringExtra(EXTRA_RESOLUTION)) ?: resolutionPreset,
+            frameRate = intent.getIntExtra(EXTRA_FRAME_RATE, currentConfig.frameRate),
+            bitrateBps = intent.getIntExtra(EXTRA_BITRATE, currentConfig.bitrateBps),
+        )
+        resolutionPreset = selection.resolution
+        if (engine == null) {
+            // 重建期间收到新的画质选择：记录最新选择，新分段启动后补做一次切换
+            if (rebuilding && !pendingStopAfterRebuild) pendingQuality = selection
+            return
+        }
+        val nextConfig = RecordingQualityPolicy.targetConfig(
+            current = currentConfig,
+            selection = selection,
+            sourceWidth = sourceWidth,
+            sourceHeight = sourceHeight,
+        ) ?: return
+        startSegmentRebuild(nextConfig)
     }
 
     /** MediaProjection.Callback.onCapturedContentResize（Android 14+）：被录内容尺寸变化时按新内容尺寸重建分段。 */
     private fun handleCapturedContentResize(contentWidth: Int, contentHeight: Int) {
         if (destroyed || projectionRevoked) return
+        if (contentWidth <= 0 || contentHeight <= 0) return
+        sourceWidth = contentWidth
+        sourceHeight = contentHeight
         if (engine == null) {
             // 重建期间收到新尺寸：记录并在新分段启动后补做一次尺寸校正
             if (rebuilding && !stopping && !pendingStopAfterRebuild) {
@@ -594,6 +633,7 @@ class ScreenRecordingService : Service() {
         pendingStopAfterRebuild = false
         pendingResizeWidth = 0
         pendingResizeHeight = 0
+        pendingQuality = null
         engine = null
         tempFile = null
         fileName = null
@@ -668,20 +708,35 @@ class ScreenRecordingService : Service() {
                 finishStopAfterRebuild(savedSegment)
                 return@launch
             }
-            // 3. 重建期间收到的新内容尺寸：若换算后的目标与当前分段不同，再补一次重建
+            // 3. 重建期间收到的画质选择 / 新内容尺寸：合并换算后若与当前分段不同，再补一次重建
+            val quality = pendingQuality
             val resizeWidth = pendingResizeWidth
             val resizeHeight = pendingResizeHeight
+            pendingQuality = null
             pendingResizeWidth = 0
             pendingResizeHeight = 0
             if (resizeWidth > 0 && resizeHeight > 0) {
-                val attached = recordingConfig
-                val resized = if (attached != null) {
-                    CaptureResizePolicy.targetConfig(attached, resizeWidth, resizeHeight, resolutionPreset)
-                } else {
-                    null
-                }
-                if (resized != null) startSegmentRebuild(resized)
+                sourceWidth = resizeWidth
+                sourceHeight = resizeHeight
             }
+            val attached = recordingConfig
+            val nextTarget = when {
+                attached == null -> null
+                quality != null -> RecordingQualityPolicy.targetConfig(
+                    current = attached,
+                    selection = quality,
+                    sourceWidth = sourceWidth,
+                    sourceHeight = sourceHeight,
+                )
+                resizeWidth > 0 && resizeHeight > 0 -> CaptureResizePolicy.targetConfig(
+                    attached,
+                    resizeWidth,
+                    resizeHeight,
+                    resolutionPreset,
+                )
+                else -> null
+            }
+            if (nextTarget != null) startSegmentRebuild(nextTarget)
         }
     }
 
@@ -737,6 +792,7 @@ class ScreenRecordingService : Service() {
         segmentStartActiveMs = 0L
         pendingResizeWidth = 0
         pendingResizeHeight = 0
+        pendingQuality = null
         clearSession()
         unregisterDisplayListener()
         endActivePresentation()
@@ -774,6 +830,7 @@ class ScreenRecordingService : Service() {
         segmentStartActiveMs = 0L
         pendingResizeWidth = 0
         pendingResizeHeight = 0
+        pendingQuality = null
         engine = null
         tempFile = null
         fileName = null
@@ -809,6 +866,7 @@ class ScreenRecordingService : Service() {
             // 没有进行中的录制（重复的停止指令或系统重新投递）：不提示「录制过短 / 保存失败」，仅清理进行中状态
             unregisterDisplayListener()
             recordingConfig = null
+            pendingQuality = null
             micMuted = false
             systemMuted = false
             screenOffPaused = false
@@ -959,6 +1017,7 @@ class ScreenRecordingService : Service() {
         recordingConfig = null
         pendingResizeWidth = 0
         pendingResizeHeight = 0
+        pendingQuality = null
         clearSession()
         val currentEngine = engine
         engine = null
@@ -1057,14 +1116,18 @@ class ScreenRecordingService : Service() {
         const val ACTION_TOGGLE_PAUSE = "com.zenkit.screenrecorder.action.TOGGLE_PAUSE"
         const val ACTION_TOGGLE_MIC_MUTE = "com.zenkit.screenrecorder.action.TOGGLE_MIC_MUTE"
         const val ACTION_TOGGLE_SYSTEM_AUDIO = "com.zenkit.screenrecorder.action.TOGGLE_SYSTEM_AUDIO"
+        const val ACTION_UPDATE_QUALITY = "com.zenkit.screenrecorder.action.UPDATE_QUALITY"
         private const val EXTRA_RESULT_CODE = "extra_result_code"
         private const val EXTRA_RESULT_DATA = "extra_result_data"
         private const val EXTRA_WIDTH = "extra_width"
         private const val EXTRA_HEIGHT = "extra_height"
+        private const val EXTRA_SOURCE_WIDTH = "extra_source_width"
+        private const val EXTRA_SOURCE_HEIGHT = "extra_source_height"
         private const val EXTRA_FRAME_RATE = "extra_frame_rate"
         private const val EXTRA_BITRATE = "extra_bitrate"
         private const val EXTRA_SYSTEM_AUDIO = "extra_system_audio"
         private const val EXTRA_MICROPHONE = "extra_microphone"
+        private const val EXTRA_MIC_NOISE_SUPPRESSION = "extra_mic_noise_suppression"
         private const val EXTRA_SCREEN_OFF_PAUSE = "extra_screen_off_pause"
         private const val EXTRA_FLOATING_CONTROLS = "extra_floating_controls"
         private const val EXTRA_DENSITY_DPI = "extra_density_dpi"
@@ -1082,6 +1145,8 @@ class ScreenRecordingService : Service() {
             screenOffPause: Boolean = true,
             floatingControls: Boolean = true,
             resolution: ResolutionPreset = ResolutionPreset.NATIVE,
+            sourceWidth: Int = 0,
+            sourceHeight: Int = 0,
         ) {
             val intent = Intent(context, ScreenRecordingService::class.java)
                 .setAction(ACTION_START)
@@ -1089,10 +1154,13 @@ class ScreenRecordingService : Service() {
                 .putExtra(EXTRA_RESULT_DATA, resultData)
                 .putExtra(EXTRA_WIDTH, config.width)
                 .putExtra(EXTRA_HEIGHT, config.height)
+                .putExtra(EXTRA_SOURCE_WIDTH, sourceWidth)
+                .putExtra(EXTRA_SOURCE_HEIGHT, sourceHeight)
                 .putExtra(EXTRA_FRAME_RATE, config.frameRate)
                 .putExtra(EXTRA_BITRATE, config.bitrateBps)
                 .putExtra(EXTRA_SYSTEM_AUDIO, config.systemAudio)
                 .putExtra(EXTRA_MICROPHONE, config.microphone)
+                .putExtra(EXTRA_MIC_NOISE_SUPPRESSION, config.micNoiseSuppression)
                 .putExtra(EXTRA_SCREEN_OFF_PAUSE, screenOffPause)
                 .putExtra(EXTRA_FLOATING_CONTROLS, floatingControls)
                 .putExtra(EXTRA_DENSITY_DPI, config.densityDpi)
@@ -1103,6 +1171,24 @@ class ScreenRecordingService : Service() {
                 ScreenRecorderController.update {
                     it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L, error = RecordingError.START_FAILED)
                 }
+            }
+        }
+
+        /** 录制中切换画质：服务按新参数封口当前分段并重建编码器。 */
+        fun updateQuality(
+            context: Context,
+            resolution: ResolutionPreset,
+            frameRate: Int,
+            bitrateBps: Int,
+        ) {
+            runCatching {
+                context.startService(
+                    Intent(context, ScreenRecordingService::class.java)
+                        .setAction(ACTION_UPDATE_QUALITY)
+                        .putExtra(EXTRA_RESOLUTION, resolution.key)
+                        .putExtra(EXTRA_FRAME_RATE, frameRate)
+                        .putExtra(EXTRA_BITRATE, bitrateBps),
+                )
             }
         }
 
@@ -1127,7 +1213,6 @@ class ScreenRecordingService : Service() {
                 context.startService(
                     Intent(context, ScreenRecordingService::class.java).setAction(ACTION_TOGGLE_MIC_MUTE),
                 )
-        private const val EXTRA_MIC_NOISE_SUPPRESSION = "extra_mic_noise_suppression"
             }
         }
 
@@ -1140,4 +1225,3 @@ class ScreenRecordingService : Service() {
         }
     }
 }
-                .putExtra(EXTRA_MIC_NOISE_SUPPRESSION, config.micNoiseSuppression)

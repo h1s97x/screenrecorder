@@ -110,7 +110,8 @@
     <string name="countdown_cancel">Cancel countdown</string>
 
     <string name="settings_title">Recording settings</string>
-    <string name="settings_locked_hint">Options cannot be changed while recording</string>
+    <string name="settings_locked_hint">Only quality can be changed while recording</string>
+    <string name="settings_quality_live_hint">Changing resolution, frame rate, or bitrate while recording saves a new segment with the new settings.</string>
     <string name="settings_section_video">Video</string>
     <string name="settings_section_audio">Audio</string>
     <string name="settings_section_other">Other</string>

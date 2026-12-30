@@ -110,7 +110,8 @@
     <string name="countdown_cancel">取消倒计时</string>
 
     <string name="settings_title">录制设置</string>
-    <string name="settings_locked_hint">录制过程中不可修改参数</string>
+    <string name="settings_locked_hint">录制中仅可调整画质</string>
+    <string name="settings_quality_live_hint">录制中修改清晰度 / 帧率 / 码率将按新参数另存为新的分段。</string>
     <string name="settings_section_video">画面</string>
     <string name="settings_section_audio">声音</string>
     <string name="settings_section_other">其他</string>

@@ -98,6 +98,7 @@ import com.zenkit.screenrecorder.recorder.RecordingWarning
 import com.zenkit.screenrecorder.recorder.SavedRecording
 import com.zenkit.screenrecorder.recorder.ScreenRecorderUiState
 import com.zenkit.screenrecorder.recorder.ScreenRecordingService
+import com.zenkit.screenrecorder.recorder.isActiveRecording
 import com.zenkit.screenrecorder.recorder.shouldAutoStartRecording
 import com.zenkit.screenrecorder.ui.theme.RecorderCardShape
 import com.zenkit.screenrecorder.ui.theme.RecorderHeroShape
@@ -121,6 +122,8 @@ private class ProjectionGrant(
     val config: RecordingConfig,
     val countdownMs: Long,
     val resolution: ResolutionPreset,
+    val sourceWidth: Int,
+    val sourceHeight: Int,
 )
 
 private enum class HeroStatus { IDLE, COUNTDOWN, RECORDING, PAUSED, SAVING }
@@ -202,6 +205,8 @@ fun ScreenRecorderRoute(
                 config,
                 settings.countdown.durationMs,
                 settings.resolution,
+                screenInfo.width,
+                screenInfo.height,
             )
             if (grant.countdownMs > 0L) {
                 pendingGrant = grant
@@ -215,6 +220,8 @@ fun ScreenRecorderRoute(
                     screenOffPause = settings.screenOffPause,
                     floatingControls = settings.floatingControls,
                     resolution = grant.resolution,
+                    sourceWidth = grant.sourceWidth,
+                    sourceHeight = grant.sourceHeight,
                 )
             }
         } else {
@@ -307,6 +314,43 @@ fun ScreenRecorderRoute(
         haptics.tick()
         ScreenRecordingService.toggleMicMute(context.applicationContext)
     }
+    // 录制中修改清晰度 / 帧率 / 码率：立即通知服务按新参数分段重建；空闲时仅更新持久化设置
+    val onResolutionChange: (ResolutionPreset) -> Unit = { preset ->
+        viewModel.setResolution(preset)
+        if (isActiveRecording(state.status)) {
+            val current = viewModel.settings.value
+            ScreenRecordingService.updateQuality(
+                context.applicationContext,
+                preset,
+                current.frameRate.fps,
+                current.bitrate.bps,
+            )
+        }
+    }
+    val onFrameRateChange: (FrameRatePreset) -> Unit = { preset ->
+        viewModel.setFrameRate(preset)
+        if (isActiveRecording(state.status)) {
+            val current = viewModel.settings.value
+            ScreenRecordingService.updateQuality(
+                context.applicationContext,
+                current.resolution,
+                preset.fps,
+                current.bitrate.bps,
+            )
+        }
+    }
+    val onBitrateChange: (BitratePreset) -> Unit = { preset ->
+        viewModel.setBitrate(preset)
+        if (isActiveRecording(state.status)) {
+            val current = viewModel.settings.value
+            ScreenRecordingService.updateQuality(
+                context.applicationContext,
+                current.resolution,
+                current.frameRate.fps,
+                preset.bps,
+            )
+        }
+    }
     // 桌面快捷方式 / 磁贴入口：打开「我的录屏」或自动走一遍「开始录屏」
     LaunchedEffect(launchAction) {
         when (launchAction) {
@@ -382,11 +426,12 @@ fun ScreenRecorderRoute(
                     },
                     onDismissSaved = viewModel::consumeSaved,
                     haptics = haptics,
-                    onResolution = viewModel::setResolution,
-                    onFrameRate = viewModel::setFrameRate,
-                    onBitrate = viewModel::setBitrate,
+                    onResolution = onResolutionChange,
+                    onFrameRate = onFrameRateChange,
+                    onBitrate = onBitrateChange,
                     onSystemAudio = viewModel::setSystemAudio,
                     onMicrophone = viewModel::setMicrophone,
+                    onMicNoiseSuppression = viewModel::setMicNoiseSuppression,
                     onScreenOffPause = viewModel::setScreenOffPause,
                     onFloatingControls = viewModel::setFloatingControls,
                     onRequestOverlayPermission = permissions.requestOverlayPermission,
@@ -431,7 +476,6 @@ fun ScreenRecorderRoute(
                                 showMessage(context.getString(R.string.snackbar_rename_done, result.fileName.orEmpty()))
                             }
                         }
-                    onMicNoiseSuppression = viewModel::setMicNoiseSuppression,
                     },
                 )
             }
@@ -460,6 +504,8 @@ fun ScreenRecorderRoute(
                             screenOffPause = settings.screenOffPause,
                             floatingControls = settings.floatingControls,
                             resolution = grant.resolution,
+                            sourceWidth = grant.sourceWidth,
+                            sourceHeight = grant.sourceHeight,
                         )
                     }
                 },
@@ -501,6 +547,7 @@ private fun HomeContent(
     onBitrate: (BitratePreset) -> Unit,
     onSystemAudio: (Boolean) -> Unit,
     onMicrophone: (Boolean) -> Unit,
+    onMicNoiseSuppression: (Boolean) -> Unit,
     onScreenOffPause: (Boolean) -> Unit,
     onFloatingControls: (Boolean) -> Unit,
     onRequestOverlayPermission: () -> Unit,
@@ -509,6 +556,9 @@ private fun HomeContent(
     onDismissProjection: () -> Unit,
 ) {
     val configEditable = heroStatus == HeroStatus.IDLE
+    val qualityEditable = configEditable ||
+        heroStatus == HeroStatus.RECORDING ||
+        heroStatus == HeroStatus.PAUSED
     val headerSection: @Composable () -> Unit = {
         StaggerReveal(index = 0, modifier = Modifier.fillMaxWidth()) { HeaderBlock() }
     }
@@ -547,7 +597,6 @@ private fun HomeContent(
                 }
             }
         }
-    onMicNoiseSuppression: (Boolean) -> Unit,
     }
     val librarySection: @Composable () -> Unit = {
         StaggerReveal(index = 3, modifier = Modifier.fillMaxWidth()) {
@@ -560,6 +609,7 @@ private fun HomeContent(
                 settings = settings,
                 config = config,
                 enabled = configEditable,
+                qualityEnabled = qualityEditable,
                 sdkInt = sdkInt,
                 audioSystemSupported = AudioSourcePolicy.isSystemSupported(sdkInt),
                 overlayGranted = overlayGranted,
@@ -570,6 +620,7 @@ private fun HomeContent(
                 onBitrate = onBitrate,
                 onSystemAudio = onSystemAudio,
                 onMicrophone = onMicrophone,
+                onMicNoiseSuppression = onMicNoiseSuppression,
                 onScreenOffPause = onScreenOffPause,
                 onFloatingControls = onFloatingControls,
                 onCountdown = onCountdown,
@@ -620,7 +671,6 @@ private fun HomeContent(
                     }
                 }
             } else {
-                onMicNoiseSuppression = onMicNoiseSuppression,
                 headerSection()
                 Spacer(Modifier.height(18.dp))
                 heroSection()
@@ -1022,6 +1072,7 @@ private fun SettingsCard(
     settings: RecordingSettings,
     config: RecordingConfig,
     enabled: Boolean,
+    qualityEnabled: Boolean,
     sdkInt: Int,
     audioSystemSupported: Boolean,
     overlayGranted: Boolean,
@@ -1032,6 +1083,7 @@ private fun SettingsCard(
     onBitrate: (BitratePreset) -> Unit,
     onSystemAudio: (Boolean) -> Unit,
     onMicrophone: (Boolean) -> Unit,
+    onMicNoiseSuppression: (Boolean) -> Unit,
     onScreenOffPause: (Boolean) -> Unit,
     onFloatingControls: (Boolean) -> Unit,
     onCountdown: (CountdownPreset) -> Unit,
@@ -1064,6 +1116,14 @@ private fun SettingsCard(
             Spacer(Modifier.height(14.dp))
 
             SectionLabel(stringResource(R.string.settings_section_video))
+            if (!enabled && qualityEnabled) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.settings_quality_live_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.height(8.dp))
             SectionLabel(stringResource(R.string.settings_resolution))
             Spacer(Modifier.height(6.dp))
@@ -1072,7 +1132,7 @@ private fun SettingsCard(
                     ChipOption(it, resolutionLabel(it), null)
                 },
                 selected = settings.resolution,
-                enabled = enabled,
+                enabled = qualityEnabled,
                 haptics = haptics,
                 onSelect = onResolution,
             )
@@ -1083,7 +1143,6 @@ private fun SettingsCard(
             Text(
                 text = stringResource(R.string.settings_frame_rate_hint),
                 style = MaterialTheme.typography.bodySmall,
-    onMicNoiseSuppression: (Boolean) -> Unit,
                 color = scheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(6.dp))
@@ -1092,7 +1151,7 @@ private fun SettingsCard(
                     ChipOption(it, stringResource(R.string.frame_rate_value, it.fps), null)
                 },
                 selected = settings.frameRate,
-                enabled = enabled,
+                enabled = qualityEnabled,
                 haptics = haptics,
                 onSelect = onFrameRate,
             )
@@ -1105,7 +1164,7 @@ private fun SettingsCard(
                     ChipOption(it, bitrateLabel(it), RecordingFormatter.formatBitrate(it.bps))
                 },
                 selected = settings.bitrate,
-                enabled = enabled,
+                enabled = qualityEnabled,
                 haptics = haptics,
                 onSelect = onBitrate,
             )
@@ -1139,6 +1198,13 @@ private fun SettingsCard(
                 checked = settings.microphone,
                 enabled = enabled,
                 onCheckedChange = onMicrophone,
+            )
+            SettingSwitchRow(
+                title = stringResource(R.string.mic_noise_suppression_title),
+                description = stringResource(R.string.mic_noise_suppression_desc),
+                checked = settings.micNoiseSuppression,
+                enabled = enabled,
+                onCheckedChange = onMicNoiseSuppression,
             )
 
             Spacer(Modifier.height(16.dp))
@@ -1198,13 +1264,6 @@ private fun SettingsCard(
                 enabled = enabled,
                 haptics = haptics,
                 onSelect = onCountdown,
-            )
-            SettingSwitchRow(
-                title = stringResource(R.string.mic_noise_suppression_title),
-                description = stringResource(R.string.mic_noise_suppression_desc),
-                checked = settings.micNoiseSuppression,
-                enabled = enabled,
-                onCheckedChange = onMicNoiseSuppression,
             )
 
             Spacer(Modifier.height(14.dp))
