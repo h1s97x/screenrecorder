@@ -1,6 +1,6 @@
 # 工程化基线（ZenKit ScreenRecorder）
 
-更新于 2026-12-30。记录本仓 CI、测试、覆盖率与静态检查的现状。
+更新于 2026-12-31。记录本仓 CI、测试、覆盖率与静态检查的现状。
 
 构建环境：Gradle `9.8.2`、AGP `9.4.1`、Kotlin `2.4.21`、JVM `17`。
 
@@ -20,9 +20,9 @@
 
 - Gradle 缓存：声明 `gradle:/root/.gradle:copy-on-write` 数据卷。
 
-## 本地基线（2026-12-30）
+## 本地基线（2026-12-31）
 
-- `:app:testDebugUnitTest`：25 个测试类、238 项单元测试全部通过（0 失败 / 0 错误 / 0 跳过）。
+- `:app:testDebugUnitTest`：27 个测试类、259 项单元测试全部通过（0 失败 / 0 错误 / 0 跳过）。
 - `:app:assembleDebug`：构建成功，产物 `app/build/outputs/apk/debug/app-debug.apk`。
 - `:app:ktlintCheck`：主源码、单测源码与 Kotlin 脚本均通过，0 项告警。
 - 本地命令：`./gradlew :app:testDebugUnitTest :app:assembleDebug :app:ktlintCheck`（未运行 `gradlew --stop`）。
@@ -38,7 +38,7 @@
   ```
 
   报告位置：`app/build/reports/kover/htmlDebug/index.html`、`app/build/reports/kover/reportDebug.xml`。报告任务会自动触发该构建变体的单元测试。
-- 基线（2026-12-30，`:app` debug 变体，166 项 JVM 单元测试；随后新增 61 项单测至 227 项、再新增 11 项至 238 项，覆盖率未重新采集）：
+- 基线（2026-12-30，`:app` debug 变体，166 项 JVM 单元测试；随后新增 61 项单测至 227 项、再新增 11 项至 238 项、再新增 21 项至 259 项，覆盖率未重新采集）：
 
   | 指标 | 已覆盖 / 总数 | 覆盖率 |
   | --- | --- | --- |
