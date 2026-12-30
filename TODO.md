@@ -4,6 +4,10 @@
 
 ## 已完成
 
+- [x] 「我的录屏」首尾裁剪另存副本：新增纯逻辑 `VideoTrimPolicy`（`TrimRange` / `TrimValidation`：区间校验、边界收敛到至少 1 秒、`_裁剪.mp4` 副本命名）与 `AndroidVideoTrimmer`（`MediaExtractor` 起点 `SEEK_TO_PREVIOUS_SYNC` 对齐关键帧 + `MediaMuxer` 重封装视频 / 音频样本，不转码，临时文件放 cacheDir 并经 `AndroidMediaStoreVideoSaver` 存入相册，失败 / 取消清理临时文件）；`RecordingLibraryAdmin` 新增 `trim`；`RecorderViewModel.trimRecording` 校验区间、按 `RecordingNaming.uniqueName` 生成不重名副本名、成功后刷新列表并回调结果；录屏库卡片新增「裁剪」胶囊与 `TrimDialog`（`RangeSlider` 选起止、显示裁剪后时长、至少 1 秒才可确认）；新增 `VideoTrimPolicyTest` 8 项与 `RecorderViewModelTest` 裁剪 6 项。
+- [x] 「我的录屏」按文件名搜索与排序：新增纯逻辑 `LibraryQuery` / `LibrarySortOrder` / `LibraryQueryPolicy`（关键词不区分大小写过滤文件名；最新 / 最早 / 名称 / 大小 / 时长五种排序，均带明确并列兜底）；`LibraryUiState` 增加 `queryKeyword` 与 `sortOrder` 并在刷新后保留，新增 `setLibraryKeyword` / `setLibrarySort`；录屏库顶部新增搜索框（带清除按钮、命中计数与无结果空态）与排序胶囊，非默认排序时改为单段平铺列表；新增 `AppIcon.SEARCH` / `AppIcon.TRIM`；新增 `LibraryQueryTest` 8 项与 `RecorderViewModelTest` 1 项。
+- [x] 音频打断自动暂停：新增纯逻辑 `AudioInterruptionPolicy`（麦克风被系统静音且开启麦克风录制、或 `ACTION_AUDIO_BECOMING_NOISY` 耳机拔出时，仅录制中、未暂停、有音频且设置开启才自动暂停；麦克风解除静音只恢复由麦克风静音触发的暂停）；服务动态注册耳机拔出广播与 Android 10+ `AudioManager.AudioRecordingCallback`（`onRecordingConfigChanged` 判定 `isClientSilenced` 且音源为麦克风），暂停 / 恢复复用现有引擎 `pause` / `resume` 并与手动 / 息屏暂停状态分离，停止 / 销毁时注销；设置新增 `interruptionPause`（默认开，键 `interruption_pause`）与「其他」分组开关；新增 `AudioInterruptionPolicyTest` 5 项，`RecordingSettingsCodecTest` 与 `RecorderViewModelTest` 各补 1 项。
+- [x] 单元测试增至 32 个测试类共 306 项（本轮新增 `AudioInterruptionPolicyTest` 5 项、`LibraryQueryTest` 8 项、`VideoTrimPolicyTest` 8 项，`RecordingSettingsCodecTest` 补 1 项，`RecorderViewModelTest` 补 8 项；此前 29 类 276 项），`:app:testDebugUnitTest`、`:app:assembleDebug` 与 `:app:ktlintCheck` 通过。
 - [x] 录制中切换清晰度 / 帧率 / 码率：新增纯逻辑 `RecordingQualityPolicy`（`RecordingQuality` / `targetConfig`），按原始内容尺寸（`sourceWidth / sourceHeight`）以新清晰度档位重新 `VideoSizeCalculator.resolve` 换算输出尺寸（可升档也可降档），叠加新帧率 / 码率并保留音频开关、屏幕密度与麦克风降噪；选择无变化、参数非法、重建中或停止中返回 null。服务新增 `ACTION_UPDATE_QUALITY` 与 `ScreenRecordingService.updateQuality(...)`，设置页清晰度 / 帧率 / 码率在录制与暂停中可编辑并立即通知服务复用分段重建 `startSegmentRebuild`；重建期间收到的新选择暂存为 `pendingQuality`（只保留最后一次），新分段启动后与 pending resize 合并补做一次重建；`sourceWidth / sourceHeight` 在启动（首页经 `ProjectionGrant` 传入屏幕尺寸）、`onCapturedContentResize` 与屏幕旋转互换时维护；重建失败 / 停止 / 销毁路径清理暂存。新增 `RecordingQualityPolicyTest` 10 项。
 - [x] 麦克风降噪开关：新增纯逻辑 `MicrophoneEffectPolicy`（开关、有效音频会话、回声消除 / 噪声抑制可用性 → 启用计划）；设置新增 `micNoiseSuppression`（默认开，键 `mic_noise_suppression`）并由 `RecordingConfigResolver` 透传到 `RecordingConfig`；服务经 `EXTRA_MIC_NOISE_SUPPRESSION` 传递；`AndroidScreenRecorder` 在麦克风 `AudioRecord` 创建后为其音频会话创建并启用 `NoiseSuppressor` / `AcousticEchoCanceler`（任一创建或启用失败静默忽略，不影响录音），音频初始化失败与 `cleanup()` 释放音效；设置页「声音」分组麦克风开关下新增「麦克风降噪」开关。新增 `MicrophoneEffectPolicyTest` 5 项，`RecordingSettingsCodecTest` / `RecordingConfigResolverTest` 各补 1 项。
 - [x] 单元测试增至 29 个测试类共 276 项（本轮新增 `RecordingQualityPolicyTest` 10 项、`MicrophoneEffectPolicyTest` 5 项，`RecordingSettingsCodecTest` 与 `RecordingConfigResolverTest` 各补 1 项；此前 27 类 259 项），`:app:testDebugUnitTest`、`:app:assembleDebug` 与 `:app:ktlintCheck` 通过。
@@ -64,6 +68,9 @@
 - **倒计时在应用内且仅四档**：倒计时遮罩只显示在录屏应用自身页面，倒计时结束才启动服务，用户需在倒计时结束前切到要录制的画面（提示文案已说明）；仅提供 0（关闭）/ 3 / 5 / 10 秒四档，不支持任意秒数。
 - **系统内录音轨可能短于视频轨**：模拟器两次实测（61.6 秒与 11.8 秒录制）中，系统内录音轨分别只有 31.6 秒与 5.2 秒；推测模拟器没有持续媒体播放输出时 `AudioPlaybackCapture` 不会持续送数据，真机播放音乐 / 视频时的表现未验。视频轨完整，文件可正常播放。
 
+- **音频打断自动暂停依赖系统回调与 ROM**：仅 Android 10+ 通过 `AudioManager.AudioRecordingCallback` 的 `isClientSilenced` 判定麦克风被静音（仅开启麦克风录制时生效），耳机拔出通过 `ACTION_AUDIO_BECOMING_NOISY` 广播在断开音频输出时暂停；麦克风解除静音只自动恢复由麦克风静音触发的暂停，耳机拔出 / 手动 / 息屏暂停不自动恢复；录制中系统声音是否被同时静音、不同 ROM 的回调时机与蓝牙设备表现需真机验证。
+- **首尾裁剪不重新编码**：裁剪通过 `MediaExtractor` + `MediaMuxer` 重封装指定区间的视频 / 音频样本，不转码，起点只能对齐到请求位置之前最近的关键帧（成片可能比所选起点略早开始），结束点为早于结束时间的最后一个样本，至少保留 1 秒；不支持中间删除 / 多段拼接 / 转 GIF / 压缩；Android 9 及以下列表时长恒为 0，不显示裁剪按钮；旋转 / 画质切换产生的分段各自独立，可分别裁剪。
+
 ## 未验证（真机 / 模拟器未覆盖）
 
 早期 MVP 阶段在模拟器（Android 16 / API 36）实测过：安装冷启动、浅色 / 深色首页、系统投屏授权、倒计时遮罩、录制中前台服务与通知、通知栏与应用内两种停止保存、保存到相册与已保存卡片、MP4 结构与时长自检（11.8 秒与 61.6 秒两次录制）。
@@ -76,6 +83,9 @@
 - 音频降级警示条在真实无声录制时的三种文案展示：未授予录音权限（拒绝权限后开始录制）、声音通道被占用 / 音源不支持、录制中途声音中断。
 - 编码器能力预检与自动降档：低端机或高分辨率 + 高帧率组合下启动后实际录制尺寸 / 帧率 / 码率回退到编码器支持范围内且能正常录制，保存卡片出现「画质已自动调整」警示条；编码器能力齐全的设备上所选参数保持原样、不出现警示条。
 - 录制中切换画质：录制 / 暂停中修改清晰度（升档与降档）、帧率、码率后旧分段自动保存并按新参数启动新分段、成片尺寸与所选档位一致无拉伸、无变化档位不产生多余分段、重建空档期连续切换只按最后一次选择补做一次重建、与旋转 / Android 14+ 内容尺寸变化叠加的时序、重建期间停止保存的行为、新分段启动失败时保留已保存分段并提示。
+- 音频打断自动暂停：设置页「其他」开关显示与持久化；录制中来电 / 语音助手 / 其他应用占用麦克风时自动暂停且计时冻结、麦克风恢复后自动继续；拔出耳机自动暂停、重新插入后不自动恢复；关闭设置或不开启麦克风录制时不受影响；已手动 / 息屏暂停时不被打断覆盖；暂停中被系统打断再解除后不误恢复；停止 / 销毁后监听已注销。
+- 「我的录屏」搜索与排序：搜索框输入过滤（不区分大小写）、清除按钮、命中计数与无结果空态、全选 / 删除基于过滤结果、刷新后保留关键词与排序；五种排序（最新 / 最早 / 名称 / 大小 / 时长）与并列兜底、非默认排序平铺展示、默认排序恢复按日分组；英文界面文案。
+- 「我的录屏」首尾裁剪：卡片「裁剪」胶囊显示条件（时长 ≥ 1 秒）、RangeSlider 拖动与边界收敛、不足 1 秒禁用确认、裁剪后时长提示、确认后另存 `_裁剪.mp4` 副本（重名自动追加序号）、原文件不变、起点对齐最近关键帧的误差、音频轨与原片音画同步、裁剪副本可正常播放 / 分享 / 重命名 / 删除、失败（无视频轨 / 损坏文件）提示「裁剪失败，请重试」且不残留临时文件、裁剪进行中退出页面或取消的清理。
 - 麦克风降噪：设置页开关显示与持久化、开启 / 关闭降噪后的实际听感差异（噪声抑制与回声消除是否生效取决于机型）、仅系统声音或双路同开时不受影响、不支持设备静默回退、暂停 / 旋转 / 画质切换重建后新分段仍按设置生效、停止后音效释放不占用麦克风。
 - Android 14+ 单个应用录制的 `onCapturedContentResize` 重建：被选应用窗口缩放 / 旋转后自动保存旧分段并按新内容尺寸启动新分段、方向与比例正确无拉伸黑边、清晰度档位仍按短边缩放、重建期间继续缩放或点击停止的表现，以及整屏旋转时 `DisplayListener` 与尺寸回调同时触发是否只重建一次。
 - 画质降档警示条在真实降档录制后的展示。
@@ -111,8 +121,8 @@
 
 - 录制中已可切换清晰度 / 帧率 / 码率（按新参数分段重建，不合并分段，见「已完成」）；声音只能在开始时已开启的声源间静音 / 恢复，不能中途新增声源；暂停 / 继续与双路声音静音已支持（见「已完成」）。
 - 录制控制浮窗已支持（见「已完成」）；仍无触摸指示 / 点击动作可视化（需 `AccessibilityService` 授权后自绘触摸点）、前置摄像头画中画（需 `CAMERA` 权限、`FOREGROUND_SERVICE_CAMERA` 与 OpenGL ES 合成到编码器输入 Surface，可行方案见降级项）、系统级隐藏通知 / 状态栏的隐私保护（第三方 MediaProjection 无法实现）。
-- 「我的录屏」支持应用内播放（含 1x / 1.5x / 2x 倍速）、系统播放器打开、分享、重命名、单条删除与多选批量删除；无剪辑 / 裁剪 / 转 GIF / 压缩。
+- 「我的录屏」支持应用内播放（含 1x / 1.5x / 2x 倍速）、系统播放器打开、分享、重命名、首尾裁剪另存副本（不转码，见「已完成」）、按文件名搜索与五种排序、单条删除与多选批量删除；无中间删除 / 多段拼接 / 转 GIF / 压缩。
 - 分享依赖系统分享面板与 `FileProvider` / MediaStore Uri，未做直传或社交平台 SDK 集成。
 - 界面支持简体中文与英文，暂无其他语言。
 - 横屏 / 平板使用统一的自适应双栏 / 多列布局，未针对折叠屏悬停态、分屏小窗与超宽屏做更细的定制。
-- 音频焦点 / 来电打断 / 耳机拔出处理未细化；录制中播放声音不静音。
+- 音频打断（麦克风被系统静音 / 耳机拔出）已支持自动暂停（见「已完成」）；更细化的音频焦点申请与来电识别未做；录制中播放声音不静音。
