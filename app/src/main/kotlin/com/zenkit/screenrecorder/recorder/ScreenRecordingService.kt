@@ -26,9 +26,13 @@ import com.zenkit.screenrecorder.data.AndroidScreenRecorder
 import com.zenkit.screenrecorder.data.ScreenRecorderEngine
 import com.zenkit.screenrecorder.domain.recording.ActiveTimeTracker
 import com.zenkit.screenrecorder.domain.recording.MicMutePolicy
+import com.zenkit.screenrecorder.domain.recording.ProjectionLifecyclePolicy
+import com.zenkit.screenrecorder.domain.recording.ProjectionRevokeAction
 import com.zenkit.screenrecorder.domain.recording.RecordingConfig
 import com.zenkit.screenrecorder.domain.recording.RecordingNaming
 import com.zenkit.screenrecorder.domain.recording.RecordingRotation
+import com.zenkit.screenrecorder.domain.recording.RecordingSession
+import com.zenkit.screenrecorder.domain.recording.RecordingSessionStore
 import com.zenkit.screenrecorder.domain.recording.ScreenOffPolicy
 import com.zenkit.screenrecorder.domain.recording.SystemAudioTogglePolicy
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +65,8 @@ class ScreenRecordingService : Service() {
     @Volatile
     private var paused = false
     private var stopping = false
+    private var destroyed = false
+    private var projectionRevoked = false
     private var tickerJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastNotifiedSecond = -1L
@@ -90,11 +96,13 @@ class ScreenRecordingService : Service() {
             ACTION_TOGGLE_SYSTEM_AUDIO -> toggleSystemAudio()
             else -> if (engine == null && !stopping) stopSelf()
         }
+        // 不自动重建：MediaProjection 授权令牌不可复用，进程重建后无法恢复投屏；
+        // 遗留的未封口文件通过录制会话标记在下次启动时清理并提示（见 App 恢复流程）。
         return START_NOT_STICKY
     }
 
     private fun handleStart(intent: Intent) {
-        if (engine != null || stopping || rebuilding) return
+        if (destroyed || engine != null || stopping || rebuilding) return
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
         val resultData: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
@@ -133,8 +141,11 @@ class ScreenRecordingService : Service() {
         } else {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         }
+        projectionRevoked = false
         try {
             ScreenRecordingNotifier.ensureChannels(this)
+            // Android 14+ 合规顺序：先以 mediaProjection（及 microphone）类型进入前台并展示通知，
+            // 再调用 getMediaProjection 获取投影令牌；失败则立即退出前台。
             ServiceCompat.startForeground(
                 this,
                 ScreenRecordingNotifier.ONGOING_ID,
@@ -142,6 +153,8 @@ class ScreenRecordingService : Service() {
                     this,
                     0L,
                     paused = false,
+                    systemAudioAvailable = config.systemAudio,
+                    systemAudioMuted = false,
                     micMuteAvailable = MicMutePolicy.supports(config.microphone),
                     micMuted = false,
                 ),
@@ -164,10 +177,10 @@ class ScreenRecordingService : Service() {
             return
         }
         projection = mediaProjection
+        // Android 14+ 要求在使用投影创建虚拟屏之前注册 Callback，系统停止投屏时立即收到 onStop
         val callback = object : MediaProjection.Callback() {
             override fun onStop() {
-                // 用户从系统状态栏/悬浮按钮停止投屏时，把已录内容保存下来
-                if (!stopping && engine != null) stopAndSave()
+                onProjectionStoppedBySystem()
             }
         }
         mediaProjection.registerCallback(callback, Handler(Looper.getMainLooper()))
@@ -180,6 +193,7 @@ class ScreenRecordingService : Service() {
         } catch (_: Throwable) {
             runCatching { output.delete() }
             releaseProjection()
+            clearSession()
             micMuted = false
             systemMuted = false
             ScreenRecorderController.update {
@@ -201,6 +215,7 @@ class ScreenRecordingService : Service() {
         engine = recorder
         tempFile = output
         fileName = RecordingNaming.defaultName(System.currentTimeMillis())
+        markSessionActive(output)
         paused = false
         micMuted = false
         systemMuted = false
@@ -255,13 +270,7 @@ class ScreenRecordingService : Service() {
                 // 暂停期间计时冻结，不重复刷新通知（避免把暂停文案刷回录制文案）
                 if (!paused && second != lastNotifiedSecond) {
                     lastNotifiedSecond = second
-                    ScreenRecordingNotifier.updateOngoing(
-                        this@ScreenRecordingService,
-                        elapsed,
-                        paused = false,
-                        micMuteAvailable = micMuteAvailable(),
-                        micMuted = micMuted,
-                    )
+                    updateOngoingNotification(elapsed, paused = false)
                 }
                 if (!paused) updateOverlay(elapsed)
                 delay(TICK_INTERVAL_MS)
@@ -294,14 +303,22 @@ class ScreenRecordingService : Service() {
 
     private fun refreshNotificationAndOverlay(now: Long) {
         val elapsed = activeTime.elapsedMs(now)
+        updateOngoingNotification(elapsed, paused)
+        updateOverlay(elapsed)
+    }
+
+    /** 通知与浮窗共用同一份音源可用 / 静音状态，保证录制、暂停与音轨切换后两处显示一致。 */
+    private fun updateOngoingNotification(elapsedMs: Long, paused: Boolean) {
+        val config = recordingConfig
         ScreenRecordingNotifier.updateOngoing(
             this,
-            elapsed,
-            paused,
+            elapsedMs,
+            paused = paused,
+            systemAudioAvailable = config?.systemAudio ?: false,
+            systemAudioMuted = systemMuted,
             micMuteAvailable = micMuteAvailable(),
             micMuted = micMuted,
         )
-        updateOverlay(elapsed)
     }
 
     private fun updateOverlay(elapsed: Long) {
@@ -318,6 +335,70 @@ class ScreenRecordingService : Service() {
 
     private fun micMuteAvailable(): Boolean =
         MicMutePolicy.supports(recordingConfig?.microphone ?: false)
+
+    private fun sessionStore(): RecordingSessionStore =
+        (application as ScreenRecorderApplication).container.recordingSessionStore
+
+    private fun markSessionActive(file: File) {
+        sessionStore().markActive(
+            RecordingSession(startedAtMs = System.currentTimeMillis(), tempFile = file.absolutePath),
+        )
+    }
+
+    private fun clearSession() {
+        sessionStore().clear()
+    }
+
+    /** MediaProjection.Callback.onStop：系统撤销投影（用户从系统界面停止投屏等）时的分支处理。 */
+    private fun onProjectionStoppedBySystem() {
+        if (projectionRevoked || destroyed) return
+        projectionRevoked = true
+        val action = ProjectionLifecyclePolicy.onRevoked(
+            stopping = stopping,
+            rebuilding = rebuilding,
+            hasEngine = engine != null,
+            hasSession = tempFile != null,
+        )
+        when (action) {
+            ProjectionRevokeAction.IGNORE -> Unit
+            ProjectionRevokeAction.STOP_AND_SAVE -> {
+                // 系统已撤销投屏：录制无法继续，把已录内容尽量保存并收尾（重建中则等分段保存后收尾）
+                stopAndSave()
+            }
+
+            ProjectionRevokeAction.CLEANUP -> cleanupAfterRevoke()
+        }
+    }
+
+    /** 系统撤销投影但没有进行中的录制会话：仅清理前台状态、浮窗与通知。 */
+    private fun cleanupAfterRevoke() {
+        tickerJob?.cancel()
+        tickerJob = null
+        unregisterDisplayListener()
+        endActivePresentation()
+        recordingConfig = null
+        micMuted = false
+        systemMuted = false
+        screenOffPaused = false
+        screenOffSinceMs = 0L
+        clearSession()
+        releaseProjection()
+        releaseWakeLock()
+        if (ScreenRecorderController.state.value.status != RecordingStatus.IDLE) {
+            ScreenRecorderController.update {
+                it.copy(
+                    status = RecordingStatus.IDLE,
+                    elapsedMs = 0L,
+                    micMuted = false,
+                    systemAudioMuted = false,
+                    systemAudioAvailable = false,
+                    microphoneAvailable = false,
+                )
+            }
+        }
+        stopForegroundCompat()
+        stopSelf()
+    }
 
     private fun toggleMicMute() {
         if (stopping) return
@@ -486,6 +567,11 @@ class ScreenRecordingService : Service() {
             val savedSegment = withContext(Dispatchers.IO) {
                 finalizeSegment(currentEngine, currentFile, segmentName, segmentDurationMs, segmentWidth, segmentHeight)
             }
+            if (destroyed) {
+                pendingStopAfterRebuild = false
+                rebuilding = false
+                return@launch
+            }
             if (savedSegment != null) {
                 ScreenRecordingNotifier.showSaved(this@ScreenRecordingService, savedSegment)
             }
@@ -505,6 +591,15 @@ class ScreenRecordingService : Service() {
                     false
                 }
             }
+            if (destroyed) {
+                // 服务已在重建期间销毁：不再把新引擎挂回服务，释放已创建的资源
+                rebuilding = false
+                if (started) {
+                    runCatching { nextEngine.stop() }
+                    runCatching { nextFile.delete() }
+                }
+                return@launch
+            }
             rebuilding = false
             if (!started) {
                 finishRebuildFailure()
@@ -513,6 +608,7 @@ class ScreenRecordingService : Service() {
             engine = nextEngine
             tempFile = nextFile
             fileName = RecordingNaming.defaultName(System.currentTimeMillis())
+            markSessionActive(nextFile)
             segmentStartActiveMs = activeTime.elapsedMs(SystemClock.elapsedRealtime())
             if (paused) nextEngine.pause()
             nextEngine.setMicMuted(micMuted)
@@ -582,6 +678,7 @@ class ScreenRecordingService : Service() {
         screenOffSinceMs = 0L
         recordingConfig = null
         segmentStartActiveMs = 0L
+        clearSession()
         unregisterDisplayListener()
         endActivePresentation()
         releaseProjection()
@@ -619,6 +716,7 @@ class ScreenRecordingService : Service() {
         engine = null
         tempFile = null
         fileName = null
+        clearSession()
         unregisterDisplayListener()
         endActivePresentation()
         releaseProjection()
@@ -654,6 +752,7 @@ class ScreenRecordingService : Service() {
             systemMuted = false
             screenOffPaused = false
             screenOffSinceMs = 0L
+            clearSession()
             endActivePresentation()
             if (ScreenRecorderController.state.value.status != RecordingStatus.IDLE) {
                 ScreenRecorderController.update {
@@ -726,6 +825,7 @@ class ScreenRecordingService : Service() {
             }
             releaseProjection()
             releaseWakeLock()
+            clearSession()
             if (saved != null) {
                 val recording = SavedRecording(
                     fileName = saved.fileName,
@@ -770,6 +870,7 @@ class ScreenRecordingService : Service() {
     private fun failStart() {
         unregisterDisplayListener()
         endActivePresentation()
+        clearSession()
         micMuted = false
         systemMuted = false
         ScreenRecorderController.update {
@@ -788,11 +889,13 @@ class ScreenRecordingService : Service() {
     }
 
     override fun onDestroy() {
+        destroyed = true
         tickerJob?.cancel()
         tickerJob = null
         unregisterDisplayListener()
         endActivePresentation()
         recordingConfig = null
+        clearSession()
         val currentEngine = engine
         engine = null
         if (currentEngine != null) {
@@ -834,6 +937,8 @@ class ScreenRecordingService : Service() {
         screenOffSinceMs = 0L
         releaseProjection()
         releaseWakeLock()
+        // Android 14/15：服务销毁时确保退出前台并移除常驻通知，避免残留录屏状态提示
+        stopForegroundCompat()
         scope.cancel()
         super.onDestroy()
     }
@@ -852,7 +957,13 @@ class ScreenRecordingService : Service() {
         projectionCallback = null
         projection = null
         if (callback != null) runCatching { mediaProjection?.unregisterCallback(callback) }
-        if (mediaProjection != null) runCatching { mediaProjection.stop() }
+        if (mediaProjection != null) {
+            val alreadyRevoked = projectionRevoked
+            // 我们主动停止投影时也会收到 onStop；保持置位避免被误判为系统撤销而重复收尾，
+            // 该标记在下一次 handleStart 获取新投影时复位
+            projectionRevoked = true
+            if (!alreadyRevoked) runCatching { mediaProjection.stop() }
+        }
     }
 
     private fun acquireWakeLock() {
