@@ -16,6 +16,7 @@ import android.media.projection.MediaProjection
 import android.os.Build
 import android.view.Surface
 import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
+import com.zenkit.screenrecorder.domain.recording.PauseTimeline
 import com.zenkit.screenrecorder.domain.recording.RecordingConfig
 import com.zenkit.screenrecorder.domain.recording.RecordingFormatter
 import java.io.File
@@ -30,6 +31,12 @@ interface ScreenRecorderEngine {
 
     /** 结束采集并封口 MP4；返回输出文件是否有效。 */
     fun stop(): Boolean
+
+    /** 暂停录制：暂停期间不写入画面与声音，恢复后成片时间线连续、不含暂停时段。 */
+    fun pause() {}
+
+    /** 恢复录制：与 [pause] 成对调用，未暂停时忽略。 */
+    fun resume() {}
 
     /** 音轨采集结果，供上层在保存结果里提示无声降级；stop 之后仍可读取。 */
     val audioOutcome: AudioCaptureOutcome get() = AudioCaptureOutcome.DISABLED
@@ -60,6 +67,12 @@ class AndroidScreenRecorder(
 
     @Volatile
     private var started = false
+
+    @Volatile
+    private var paused = false
+
+    private val pauseLock = Any()
+    private val timeline = PauseTimeline()
 
     @Volatile
     override var audioOutcome: AudioCaptureOutcome = AudioCaptureOutcome.DISABLED
@@ -138,6 +151,21 @@ class AndroidScreenRecorder(
         cleanup()
         started = false
         return muxerStopped
+    }
+
+    override fun pause() {
+        synchronized(pauseLock) {
+            if (!started || stopRequested) return
+            timeline.pause(System.nanoTime())
+        }
+        paused = true
+    }
+
+    override fun resume() {
+        synchronized(pauseLock) {
+            timeline.resume(System.nanoTime())
+        }
+        paused = false
     }
 
     private fun setupVideoEncoder() {
@@ -289,8 +317,12 @@ class AndroidScreenRecorder(
                             buffer.limit(info.offset + info.size)
                             val bytes = ByteArray(info.size)
                             buffer.get(bytes)
-                            synchronized(muxerLock) {
-                                enqueueSampleLocked(true, bytes, info.presentationTimeUs, info.flags)
+                            // 暂停期间（及暂停恢复前的边界）按时间线丢弃，恢复后的帧扣除暂停时长
+                            val mappedTsNs = synchronized(pauseLock) { timeline.mapFrameTs(info.presentationTimeUs * 1_000L) }
+                            if (mappedTsNs != null) {
+                                synchronized(muxerLock) {
+                                    enqueueSampleLocked(true, bytes, mappedTsNs / 1_000L, info.flags)
+                                }
                             }
                         }
                         isEos = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
@@ -330,8 +362,9 @@ class AndroidScreenRecorder(
                         inputEos = true
                     } else if (read > 0) {
                         val aligned = read - (read % bytesPerFrame)
-                        var offset = 0
-                        while (offset < aligned && !stopRequested) {
+                        // 暂停期间读出的 PCM 直接丢弃：不送入编码器，音频帧计数不前进
+                        var offset = if (paused) aligned else 0
+                        while (offset < aligned && !stopRequested && !paused) {
                             val inIndex = try {
                                 encoder.dequeueInputBuffer(DEQUEUE_TIMEOUT_US)
                             } catch (_: Throwable) {
