@@ -120,6 +120,7 @@ private class ProjectionGrant(
     val data: Intent,
     val config: RecordingConfig,
     val countdownMs: Long,
+    val resolution: ResolutionPreset,
 )
 
 private enum class HeroStatus { IDLE, COUNTDOWN, RECORDING, PAUSED, SAVING }
@@ -195,7 +196,13 @@ fun ScreenRecorderRoute(
     val projectionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
         if (result.resultCode == Activity.RESULT_OK && data != null) {
-            val grant = ProjectionGrant(result.resultCode, data, config, settings.countdown.durationMs)
+            val grant = ProjectionGrant(
+                result.resultCode,
+                data,
+                config,
+                settings.countdown.durationMs,
+                settings.resolution,
+            )
             if (grant.countdownMs > 0L) {
                 pendingGrant = grant
             } else {
@@ -207,6 +214,7 @@ fun ScreenRecorderRoute(
                     grant.config,
                     screenOffPause = settings.screenOffPause,
                     floatingControls = settings.floatingControls,
+                    resolution = grant.resolution,
                 )
             }
         } else {
@@ -450,6 +458,7 @@ fun ScreenRecorderRoute(
                             grant.config,
                             screenOffPause = settings.screenOffPause,
                             floatingControls = settings.floatingControls,
+                            resolution = grant.resolution,
                         )
                     }
                 },

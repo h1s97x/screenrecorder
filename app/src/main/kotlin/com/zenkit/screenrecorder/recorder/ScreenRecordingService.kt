@@ -25,6 +25,7 @@ import com.zenkit.screenrecorder.ScreenRecorderApplication
 import com.zenkit.screenrecorder.data.AndroidScreenRecorder
 import com.zenkit.screenrecorder.data.ScreenRecorderEngine
 import com.zenkit.screenrecorder.domain.recording.ActiveTimeTracker
+import com.zenkit.screenrecorder.domain.recording.CaptureResizePolicy
 import com.zenkit.screenrecorder.domain.recording.MicMutePolicy
 import com.zenkit.screenrecorder.domain.recording.ProjectionLifecyclePolicy
 import com.zenkit.screenrecorder.domain.recording.ProjectionRevokeAction
@@ -33,6 +34,7 @@ import com.zenkit.screenrecorder.domain.recording.RecordingNaming
 import com.zenkit.screenrecorder.domain.recording.RecordingRotation
 import com.zenkit.screenrecorder.domain.recording.RecordingSession
 import com.zenkit.screenrecorder.domain.recording.RecordingSessionStore
+import com.zenkit.screenrecorder.domain.recording.ResolutionPreset
 import com.zenkit.screenrecorder.domain.recording.ScreenOffPolicy
 import com.zenkit.screenrecorder.domain.recording.SystemAudioTogglePolicy
 import kotlinx.coroutines.CoroutineScope
@@ -76,6 +78,9 @@ class ScreenRecordingService : Service() {
     private var displayListener: DisplayManager.DisplayListener? = null
     private var rebuilding = false
     private var pendingStopAfterRebuild = false
+    private var pendingResizeWidth = 0
+    private var pendingResizeHeight = 0
+    private var resolutionPreset: ResolutionPreset = ResolutionPreset.NATIVE
     private var micMuted = false
     private var systemMuted = false
     private var screenOffPauseEnabled = true
@@ -129,6 +134,9 @@ class ScreenRecordingService : Service() {
         segmentStartActiveMs = 0L
         rebuilding = false
         pendingStopAfterRebuild = false
+        pendingResizeWidth = 0
+        pendingResizeHeight = 0
+        resolutionPreset = ResolutionPreset.fromKey(intent.getStringExtra(EXTRA_RESOLUTION)) ?: ResolutionPreset.NATIVE
         micMuted = false
         systemMuted = false
         screenOffPaused = false
@@ -183,6 +191,12 @@ class ScreenRecordingService : Service() {
                 // 仅处理当前投影的回调，避免上一次投影的滞后回调误触发新录制收尾
                 if (projection !== mediaProjection) return
                 onProjectionStoppedBySystem()
+            }
+
+            override fun onCapturedContentResize(width: Int, height: Int) {
+                // Android 14+：单个应用录制时被录内容尺寸变化，按新尺寸重建分段
+                if (projection !== mediaProjection) return
+                handleCapturedContentResize(width, height)
             }
         }
         mediaProjection.registerCallback(callback, Handler(Looper.getMainLooper()))
@@ -525,7 +539,30 @@ class ScreenRecordingService : Service() {
             screenHeight,
         )
         if (!flipped) return
-        startRotationRebuild(currentConfig)
+        startSegmentRebuild(RecordingRotation.rotate(currentConfig))
+    }
+
+    /** MediaProjection.Callback.onCapturedContentResize（Android 14+）：被录内容尺寸变化时按新内容尺寸重建分段。 */
+    private fun handleCapturedContentResize(contentWidth: Int, contentHeight: Int) {
+        if (destroyed || projectionRevoked) return
+        if (engine == null) {
+            // 重建期间收到新尺寸：记录并在新分段启动后补做一次尺寸校正
+            if (rebuilding && !stopping && !pendingStopAfterRebuild) {
+                pendingResizeWidth = contentWidth
+                pendingResizeHeight = contentHeight
+            }
+            return
+        }
+        val currentConfig = recordingConfig ?: return
+        val nextConfig = CaptureResizePolicy.targetConfig(
+            current = currentConfig,
+            contentWidth = contentWidth,
+            contentHeight = contentHeight,
+            resolution = resolutionPreset,
+            rebuilding = rebuilding,
+            stopping = stopping,
+        ) ?: return
+        startSegmentRebuild(nextConfig)
     }
 
     @Suppress("DEPRECATION")
@@ -543,7 +580,7 @@ class ScreenRecordingService : Service() {
         return fallback.widthPixels to fallback.heightPixels
     }
 
-    private fun startRotationRebuild(currentConfig: RecordingConfig) {
+    private fun startSegmentRebuild(nextConfig: RecordingConfig) {
         val currentEngine = engine ?: return
         val mediaProjection = projection ?: return
         val currentFile = tempFile ?: return
@@ -552,9 +589,10 @@ class ScreenRecordingService : Service() {
         val segmentName = fileName
         val segmentWidth = width
         val segmentHeight = height
-        val nextConfig = RecordingRotation.rotate(currentConfig)
         rebuilding = true
         pendingStopAfterRebuild = false
+        pendingResizeWidth = 0
+        pendingResizeHeight = 0
         engine = null
         tempFile = null
         fileName = null
@@ -627,6 +665,21 @@ class ScreenRecordingService : Service() {
                 tempFile = null
                 fileName = null
                 finishStopAfterRebuild(savedSegment)
+                return@launch
+            }
+            // 3. 重建期间收到的新内容尺寸：若换算后的目标与当前分段不同，再补一次重建
+            val resizeWidth = pendingResizeWidth
+            val resizeHeight = pendingResizeHeight
+            pendingResizeWidth = 0
+            pendingResizeHeight = 0
+            if (resizeWidth > 0 && resizeHeight > 0) {
+                val attached = recordingConfig
+                val resized = if (attached != null) {
+                    CaptureResizePolicy.targetConfig(attached, resizeWidth, resizeHeight, resolutionPreset)
+                } else {
+                    null
+                }
+                if (resized != null) startSegmentRebuild(resized)
             }
         }
     }
@@ -681,6 +734,8 @@ class ScreenRecordingService : Service() {
         screenOffSinceMs = 0L
         recordingConfig = null
         segmentStartActiveMs = 0L
+        pendingResizeWidth = 0
+        pendingResizeHeight = 0
         clearSession()
         unregisterDisplayListener()
         endActivePresentation()
@@ -716,6 +771,8 @@ class ScreenRecordingService : Service() {
         screenOffSinceMs = 0L
         recordingConfig = null
         segmentStartActiveMs = 0L
+        pendingResizeWidth = 0
+        pendingResizeHeight = 0
         engine = null
         tempFile = null
         fileName = null
@@ -899,6 +956,8 @@ class ScreenRecordingService : Service() {
         unregisterDisplayListener()
         endActivePresentation()
         recordingConfig = null
+        pendingResizeWidth = 0
+        pendingResizeHeight = 0
         clearSession()
         val currentEngine = engine
         engine = null
@@ -1008,6 +1067,7 @@ class ScreenRecordingService : Service() {
         private const val EXTRA_SCREEN_OFF_PAUSE = "extra_screen_off_pause"
         private const val EXTRA_FLOATING_CONTROLS = "extra_floating_controls"
         private const val EXTRA_DENSITY_DPI = "extra_density_dpi"
+        private const val EXTRA_RESOLUTION = "extra_resolution"
 
         private const val TICK_INTERVAL_MS = 250L
         private const val MIN_VALID_DURATION_MS = 1_000L
@@ -1020,6 +1080,7 @@ class ScreenRecordingService : Service() {
             config: RecordingConfig,
             screenOffPause: Boolean = true,
             floatingControls: Boolean = true,
+            resolution: ResolutionPreset = ResolutionPreset.NATIVE,
         ) {
             val intent = Intent(context, ScreenRecordingService::class.java)
                 .setAction(ACTION_START)
@@ -1034,6 +1095,7 @@ class ScreenRecordingService : Service() {
                 .putExtra(EXTRA_SCREEN_OFF_PAUSE, screenOffPause)
                 .putExtra(EXTRA_FLOATING_CONTROLS, floatingControls)
                 .putExtra(EXTRA_DENSITY_DPI, config.densityDpi)
+                .putExtra(EXTRA_RESOLUTION, resolution.key)
             try {
                 ContextCompat.startForegroundService(context, intent)
             } catch (_: Throwable) {
