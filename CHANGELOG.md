@@ -4,6 +4,21 @@ All notable changes to ScreenRecorder will be documented in this file.
 
 The format is based on Keep a Changelog.
 
+## [0.0.5] - 2026-12-31
+
+### Added
+
+- 音频打断自动暂停（默认开，设置页「其他」分组）：录制中麦克风被系统静音（来电、语音助手或其他应用占用麦克风，Android 10+ 通过 `AudioManager.AudioRecordingCallback` 的 `isClientSilenced` 且音源为麦克风判定）或耳机拔出（`ACTION_AUDIO_BECOMING_NOISY`）时自动暂停并冻结计时，麦克风解除静音后仅自动恢复由麦克风静音触发的暂停；手动 / 息屏 / 耳机拔出暂停不被自动恢复。新增纯逻辑 `AudioInterruptionPolicy` 与 `AudioInterruptionPolicyTest` 5 项，设置新增持久化项 `interruption_pause`，`RecordingSettingsCodecTest` 与 `RecorderViewModelTest` 各补 1 项。
+- 「我的录屏」按文件名搜索与排序：顶部新增搜索框（不区分大小写、可清除、显示命中计数与无结果空态）与排序胶囊（最新 / 最早 / 名称 / 大小 / 时长），非默认排序时改为平铺列表；关键词与排序在列表刷新后保留，全选 / 删除只作用于可见结果。新增纯逻辑 `LibraryQuery` / `LibrarySortOrder` / `LibraryQueryPolicy` 与 `LibraryQueryTest` 8 项，`RecorderViewModelTest` 补 1 项。
+- 「我的录屏」首尾裁剪另存副本：卡片新增「裁剪」胶囊，弹窗内用 `RangeSlider` 选择保留区间（至少 1 秒）并显示裁剪后时长，确认后另存为 `<原名>_裁剪.mp4` 副本（重名自动追加序号），原录屏保持不变；基于 `MediaExtractor` + `MediaMuxer` 重封装指定区间的视频 / 音频样本，不转码，起点对齐到请求位置之前最近的关键帧。新增纯逻辑 `VideoTrimPolicy` 与 `VideoTrimPolicyTest` 8 项，`RecorderViewModelTest` 补 6 项，新增 `AndroidVideoTrimmer` 与 `TrimDialog`。
+- 新增 `AppIcon.SEARCH` 与 `AppIcon.TRIM` 图标；补充中英文文案。
+
+### Changed
+
+- 单元测试增至 32 个测试类共 306 项（本轮新增 30 项），`:app:testDebugUnitTest`、`:app:assembleDebug` 与 `:app:ktlintCheck` 通过。
+- 音频打断自动暂停依赖系统回调与 ROM，裁剪不重新编码（起点对齐关键帧、不支持中间删除 / 转 GIF / 压缩），限制见 README / TODO；三项功能均未上机验证。
+- README / TODO / `docs/MANUAL_VERIFICATION.md`（新增第 32–34 节）与 `docs/ENGINEERING.md` 同步更新。
+
 ## [0.0.4] - 2026-12-31
 
 ### Added
