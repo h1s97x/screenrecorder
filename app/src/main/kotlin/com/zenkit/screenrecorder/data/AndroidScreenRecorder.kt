@@ -16,9 +16,9 @@ import android.media.projection.MediaProjection
 import android.os.Build
 import android.view.Surface
 import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
+import com.zenkit.screenrecorder.domain.recording.EncoderSpecs
 import com.zenkit.screenrecorder.domain.recording.PauseTimeline
 import com.zenkit.screenrecorder.domain.recording.RecordingConfig
-import com.zenkit.screenrecorder.domain.recording.RecordingFormatter
 import java.io.File
 import java.nio.ByteBuffer
 
@@ -169,11 +169,12 @@ class AndroidScreenRecorder(
     }
 
     private fun setupVideoEncoder() {
-        val format = MediaFormat.createVideoFormat(MIME_VIDEO, config.width, config.height).apply {
+        val spec = EncoderSpecs.video(config)
+        val format = MediaFormat.createVideoFormat(MIME_VIDEO, spec.width, spec.height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, config.bitrateBps)
-            setInteger(MediaFormat.KEY_FRAME_RATE, config.frameRate)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, I_FRAME_INTERVAL_SECONDS)
+            setInteger(MediaFormat.KEY_BIT_RATE, spec.bitrateBps)
+            setInteger(MediaFormat.KEY_FRAME_RATE, spec.frameRate)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, spec.iFrameIntervalSeconds)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
             }
@@ -190,12 +191,13 @@ class AndroidScreenRecorder(
         if (mode == AudioSourceMode.NONE) return false
         if (mode == AudioSourceMode.SYSTEM && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
 
-        val sampleRate = AUDIO_SAMPLE_RATE
-        val channels = if (mode == AudioSourceMode.SYSTEM) 2 else 1
+        val audioSpec = EncoderSpecs.audio(mode) ?: return false
+        val sampleRate = audioSpec.sampleRate
+        val channels = audioSpec.channels
         val channelMask = if (channels == 2) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
         val minBuffer = AudioRecord.getMinBufferSize(sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT)
         if (minBuffer <= 0) return false
-        val recordBufferBytes = maxOf(minBuffer * 2, PCM_CHUNK_BYTES * 2)
+        val recordBufferBytes = maxOf(minBuffer * 2, audioSpec.maxInputSizeBytes * 2)
 
         val audioFormat = AudioFormat.Builder()
             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -235,10 +237,10 @@ class AndroidScreenRecorder(
 
             val created = MediaCodec.createEncoderByType(MIME_AUDIO)
             encoder = created
-            val encoderFormat = MediaFormat.createAudioFormat(MIME_AUDIO, sampleRate, channels).apply {
+            val encoderFormat = MediaFormat.createAudioFormat(MIME_AUDIO, audioSpec.sampleRate, audioSpec.channels).apply {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-                setInteger(MediaFormat.KEY_BIT_RATE, RecordingFormatter.AUDIO_BITRATE_BPS)
-                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, PCM_CHUNK_BYTES)
+                setInteger(MediaFormat.KEY_BIT_RATE, audioSpec.bitrateBps)
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, audioSpec.maxInputSizeBytes)
             }
             created.configure(encoderFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             created.start()
@@ -339,7 +341,7 @@ class AndroidScreenRecorder(
         val record = audioRecord ?: return
         val encoder = audioEncoder ?: return
         val bytesPerFrame = BYTES_PER_SAMPLE * audioChannels
-        val chunkBytes = (PCM_CHUNK_BYTES / bytesPerFrame) * bytesPerFrame
+        val chunkBytes = (EncoderSpecs.PCM_CHUNK_BYTES / bytesPerFrame) * bytesPerFrame
         val pcm = ByteArray(chunkBytes)
         var totalFrames = 0L
         var inputEos = false
@@ -559,10 +561,7 @@ class AndroidScreenRecorder(
         private const val MIME_VIDEO = MediaFormat.MIMETYPE_VIDEO_AVC
         private const val MIME_AUDIO = MediaFormat.MIMETYPE_AUDIO_AAC
         private const val DISPLAY_NAME = "ZenKitScreenRecorder"
-        private const val AUDIO_SAMPLE_RATE = 48_000
         private const val BYTES_PER_SAMPLE = 2
-        private const val PCM_CHUNK_BYTES = 4_096
-        private const val I_FRAME_INTERVAL_SECONDS = 1
         private const val DEQUEUE_TIMEOUT_US = 10_000L
         private const val THREAD_JOIN_TIMEOUT_MS = 3_000L
         private const val MAX_PENDING_SAMPLES = 180
