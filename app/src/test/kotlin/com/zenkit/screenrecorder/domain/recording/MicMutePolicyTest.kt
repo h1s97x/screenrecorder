@@ -67,4 +67,24 @@ class MicMutePolicyTest {
         assertFalse(SystemAudioTogglePolicy.effective(muted = false, systemAudioEnabled = true))
         assertFalse(SystemAudioTogglePolicy.effective(muted = true, systemAudioEnabled = false))
     }
+
+    @Test
+    fun notificationAudioTogglePrefersSystemAudioThenMicrophone() {
+        assertEquals(
+            NotificationAudioToggle.SYSTEM,
+            NotificationAudioTogglePolicy.select(systemAudioEnabled = true, microphoneEnabled = true),
+        )
+        assertEquals(
+            NotificationAudioToggle.SYSTEM,
+            NotificationAudioTogglePolicy.select(systemAudioEnabled = true, microphoneEnabled = false),
+        )
+        assertEquals(
+            NotificationAudioToggle.MICROPHONE,
+            NotificationAudioTogglePolicy.select(systemAudioEnabled = false, microphoneEnabled = true),
+        )
+        assertEquals(
+            NotificationAudioToggle.NONE,
+            NotificationAudioTogglePolicy.select(systemAudioEnabled = false, microphoneEnabled = false),
+        )
+    }
 }

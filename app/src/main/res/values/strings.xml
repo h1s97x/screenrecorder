@@ -206,8 +206,10 @@
     <string name="notification_paused_text">已录制 %1$s · 已暂停</string>
     <string name="notification_action_pause">暂停</string>
     <string name="notification_action_resume">继续</string>
-    <string name="notification_action_mute">静音</string>
-    <string name="notification_action_unmute">取消静音</string>
+    <string name="notification_action_mute_system">静音系统音</string>
+    <string name="notification_action_unmute_system">恢复系统音</string>
+    <string name="notification_action_mute_mic">静音麦克风</string>
+    <string name="notification_action_unmute_mic">恢复麦克风</string>
     <string name="notification_action_stop">停止并保存</string>
     <string name="notification_saved_title">录屏已保存</string>
     <string name="notification_saved_text">%1$s · %2$s · 已保存到相册</string>

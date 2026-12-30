@@ -206,8 +206,10 @@
     <string name="notification_paused_text">Recorded %1$s · Paused</string>
     <string name="notification_action_pause">Pause</string>
     <string name="notification_action_resume">Resume</string>
-    <string name="notification_action_mute">Mute</string>
-    <string name="notification_action_unmute">Unmute</string>
+    <string name="notification_action_mute_system">Mute system audio</string>
+    <string name="notification_action_unmute_system">Unmute system audio</string>
+    <string name="notification_action_mute_mic">Mute microphone</string>
+    <string name="notification_action_unmute_mic">Unmute microphone</string>
     <string name="notification_action_stop">Stop and save</string>
     <string name="notification_saved_title">Recording saved</string>
     <string name="notification_saved_text">%1$s · %2$s · Saved to gallery</string>

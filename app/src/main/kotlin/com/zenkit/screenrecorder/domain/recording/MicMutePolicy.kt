@@ -28,3 +28,18 @@ object SystemAudioTogglePolicy {
     fun effective(muted: Boolean, systemAudioEnabled: Boolean): Boolean =
         supports(systemAudioEnabled) && muted
 }
+
+/** 常驻通知里的声音静音按钮指向哪一路音源。 */
+enum class NotificationAudioToggle { NONE, SYSTEM, MICROPHONE }
+
+/**
+ * 通知操作区最多放 3 个按钮（暂停/继续、声音静音、停止），因此声音按钮只放一个：
+ * 优先系统声音，未启用系统声音时回退麦克风；两路都开时仍可在 App 内浮窗或首页分别切换。
+ */
+object NotificationAudioTogglePolicy {
+    fun select(systemAudioEnabled: Boolean, microphoneEnabled: Boolean): NotificationAudioToggle = when {
+        systemAudioEnabled -> NotificationAudioToggle.SYSTEM
+        microphoneEnabled -> NotificationAudioToggle.MICROPHONE
+        else -> NotificationAudioToggle.NONE
+    }
+}

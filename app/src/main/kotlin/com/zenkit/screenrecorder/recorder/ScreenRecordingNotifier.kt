@@ -14,6 +14,8 @@ import androidx.core.app.NotificationManagerCompat
 import com.zenkit.screenrecorder.MainActivity
 import com.zenkit.screenrecorder.R
 import com.zenkit.screenrecorder.data.AndroidMediaStoreVideoSaver
+import com.zenkit.screenrecorder.domain.recording.NotificationAudioToggle
+import com.zenkit.screenrecorder.domain.recording.NotificationAudioTogglePolicy
 import com.zenkit.screenrecorder.domain.recording.RecordingFormatter
 
 /** 录屏进行中的常驻通知（含「停止并保存」）与保存完成后的可分享通知。 */
@@ -55,6 +57,8 @@ object ScreenRecordingNotifier {
         context: Context,
         elapsedMs: Long,
         paused: Boolean = false,
+        systemAudioAvailable: Boolean = false,
+        systemAudioMuted: Boolean = false,
         micMuteAvailable: Boolean = false,
         micMuted: Boolean = false,
     ): Notification {
@@ -79,17 +83,40 @@ object ScreenRecordingNotifier {
             Intent(context, ScreenRecordingService::class.java).setAction(ScreenRecordingService.ACTION_TOGGLE_PAUSE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val micMuteIntent = PendingIntent.getService(
-            context,
-            4,
-            Intent(context, ScreenRecordingService::class.java)
-                .setAction(ScreenRecordingService.ACTION_TOGGLE_MIC_MUTE),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val micMuteLabelRes = if (micMuted) {
-            R.string.notification_action_unmute
-        } else {
-            R.string.notification_action_mute
+        // 系统通知操作区最多 3 个按钮：暂停/继续 + 单个声音静音按钮 + 停止并保存
+        val audioToggle = NotificationAudioTogglePolicy.select(systemAudioAvailable, micMuteAvailable)
+        val audioAction = when (audioToggle) {
+            NotificationAudioToggle.SYSTEM -> ScreenRecordingService.ACTION_TOGGLE_SYSTEM_AUDIO
+            NotificationAudioToggle.MICROPHONE -> ScreenRecordingService.ACTION_TOGGLE_MIC_MUTE
+            NotificationAudioToggle.NONE -> null
+        }
+        val audioMuted = when (audioToggle) {
+            NotificationAudioToggle.SYSTEM -> systemAudioMuted
+            NotificationAudioToggle.MICROPHONE -> micMuted
+            NotificationAudioToggle.NONE -> false
+        }
+        val audioLabelRes = when (audioToggle) {
+            NotificationAudioToggle.SYSTEM -> if (audioMuted) {
+                R.string.notification_action_unmute_system
+            } else {
+                R.string.notification_action_mute_system
+            }
+
+            NotificationAudioToggle.MICROPHONE -> if (audioMuted) {
+                R.string.notification_action_unmute_mic
+            } else {
+                R.string.notification_action_mute_mic
+            }
+
+            NotificationAudioToggle.NONE -> 0
+        }
+        val audioIntent = audioAction?.let { action ->
+            PendingIntent.getService(
+                context,
+                4,
+                Intent(context, ScreenRecordingService::class.java).setAction(action),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
         }
         val titleRes = if (paused) R.string.notification_paused else R.string.notification_recording
         val textRes = if (paused) R.string.notification_paused_text else R.string.notification_recording_text
@@ -109,8 +136,8 @@ object ScreenRecordingNotifier {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(0, context.getString(toggleLabelRes), toggleIntent)
             .apply {
-                if (micMuteAvailable) {
-                    addAction(0, context.getString(micMuteLabelRes), micMuteIntent)
+                if (audioIntent != null) {
+                    addAction(0, context.getString(audioLabelRes), audioIntent)
                 }
             }
             .addAction(0, context.getString(R.string.notification_action_stop), stopIntent)
@@ -121,6 +148,8 @@ object ScreenRecordingNotifier {
         context: Context,
         elapsedMs: Long,
         paused: Boolean = false,
+        systemAudioAvailable: Boolean = false,
+        systemAudioMuted: Boolean = false,
         micMuteAvailable: Boolean = false,
         micMuted: Boolean = false,
     ) {
@@ -129,9 +158,22 @@ object ScreenRecordingNotifier {
         runCatching {
             manager.notify(
                 ONGOING_ID,
-                buildOngoing(context, elapsedMs, paused, micMuteAvailable, micMuted),
+                buildOngoing(
+                    context,
+                    elapsedMs,
+                    paused,
+                    systemAudioAvailable,
+                    systemAudioMuted,
+                    micMuteAvailable,
+                    micMuted,
+                ),
             )
         }
+    }
+
+    /** 清理残留的录屏常驻通知（例如上次进程被回收后重新启动时的恢复流程）。 */
+    fun cancelOngoing(context: Context) {
+        runCatching { NotificationManagerCompat.from(context).cancel(ONGOING_ID) }
     }
 
     fun showSaved(context: Context, saved: SavedRecording) {
