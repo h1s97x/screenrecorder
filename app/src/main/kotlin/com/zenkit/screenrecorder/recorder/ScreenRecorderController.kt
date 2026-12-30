@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class RecordingStatus { IDLE, RECORDING, SAVING }
+enum class RecordingStatus { IDLE, RECORDING, PAUSED, SAVING }
 
 enum class RecordingError { START_FAILED, TOO_SHORT, SAVE_FAILED }
 
@@ -39,6 +39,10 @@ data class ScreenRecorderUiState(
 /** 外部入口（桌面快捷方式 / 桌面小组件 / 快捷设置磁贴）是否应自动进入录屏流程：仅空闲且没有进行中的倒计时。 */
 fun shouldAutoStartRecording(status: RecordingStatus, countdownActive: Boolean): Boolean =
     status == RecordingStatus.IDLE && !countdownActive
+
+/** 是否有进行中的录制（录制中或已暂停）：外部入口的「停止」按钮与通知状态据此判断。 */
+fun isActiveRecording(status: RecordingStatus): Boolean =
+    status == RecordingStatus.RECORDING || status == RecordingStatus.PAUSED
 
 /**
  * 进程内状态桥：前台服务是录屏状态的唯一来源，界面只读 [state]。

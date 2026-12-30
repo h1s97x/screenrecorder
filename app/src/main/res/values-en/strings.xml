@@ -8,14 +8,18 @@
     <string name="status_idle">Ready</string>
     <string name="status_countdown">Countdown</string>
     <string name="status_recording">Recording</string>
+    <string name="status_paused">Paused</string>
     <string name="status_saving">Saving</string>
     <string name="hint_idle">Tap the button below to start. Confirm the system screen capture prompt, then recording begins after a countdown.</string>
     <string name="hint_countdown">Recording is about to start. Switch to the screen you want to capture.</string>
     <string name="hint_recording">Recording in progress. It continues in the background or with the screen off.</string>
+    <string name="hint_paused">Recording is paused. Tap Resume to continue or Stop and save to finish.</string>
     <string name="hint_saving">Saving the video to your gallery. Please wait…</string>
     <string name="format_tag">MP4 · H.264</string>
     <string name="action_start">Start recording</string>
     <string name="action_stop">Stop and save</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_share">Share</string>
     <string name="action_share_saved">Share recording</string>
@@ -88,6 +92,7 @@
     <string name="widget_title">Recorder</string>
     <string name="widget_status_idle">Ready</string>
     <string name="widget_status_recording">Recording</string>
+    <string name="widget_status_paused">Paused</string>
     <string name="widget_description">Home screen widget: shows recording status and starts or stops recording with one tap</string>
 
     <!-- Quick settings tile -->
@@ -95,6 +100,7 @@
     <string name="tile_label_stop">Stop recording</string>
     <string name="tile_subtitle_idle">Tap to start</string>
     <string name="tile_subtitle_recording">Recording</string>
+    <string name="tile_subtitle_paused">Paused</string>
 
     <!-- Countdown -->
     <string name="countdown_title">Get ready</string>
@@ -164,6 +170,10 @@
     <string name="notification_result_channel_description">Share notification after a recording is saved</string>
     <string name="notification_recording">Recording</string>
     <string name="notification_recording_text">Recorded %1$s · Tap to return to the recorder</string>
+    <string name="notification_paused">Recording paused</string>
+    <string name="notification_paused_text">Recorded %1$s · Paused</string>
+    <string name="notification_action_pause">Pause</string>
+    <string name="notification_action_resume">Resume</string>
     <string name="notification_action_stop">Stop and save</string>
     <string name="notification_saved_title">Recording saved</string>
     <string name="notification_saved_text">%1$s · %2$s · Saved to gallery</string>

@@ -13,6 +13,7 @@ import com.zenkit.screenrecorder.domain.launch.AppLaunchAction
 import com.zenkit.screenrecorder.recorder.RecordingStatus
 import com.zenkit.screenrecorder.recorder.ScreenRecorderController
 import com.zenkit.screenrecorder.recorder.ScreenRecordingService
+import com.zenkit.screenrecorder.recorder.isActiveRecording
 
 /** 桌面小组件：显示当前录制状态，点击按钮在「开始录屏」（打开应用进入录屏流程）与「停止录屏」之间切换。 */
 class ScreenRecorderWidgetProvider : AppWidgetProvider() {
@@ -29,12 +30,14 @@ object ScreenRecorderWidgets {
     private const val REQ_STOP_RECORDING = 1002
 
     fun buildViews(context: Context, status: RecordingStatus): RemoteViews {
-        val recording = status == RecordingStatus.RECORDING
+        val recording = isActiveRecording(status)
         val views = RemoteViews(context.packageName, R.layout.widget_screen_recorder)
-        views.setTextViewText(
-            R.id.widget_status,
-            context.getString(if (recording) R.string.widget_status_recording else R.string.widget_status_idle),
-        )
+        val statusRes = when (status) {
+            RecordingStatus.RECORDING -> R.string.widget_status_recording
+            RecordingStatus.PAUSED -> R.string.widget_status_paused
+            RecordingStatus.IDLE, RecordingStatus.SAVING -> R.string.widget_status_idle
+        }
+        views.setTextViewText(R.id.widget_status, context.getString(statusRes))
         views.setTextViewText(
             R.id.widget_action,
             context.getString(if (recording) R.string.tile_label_stop else R.string.tile_label_start),

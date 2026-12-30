@@ -112,8 +112,43 @@ class ScreenRecorderControllerTest {
         assertFalse(shouldAutoStartRecording(RecordingStatus.IDLE, countdownActive = true))
         assertFalse(shouldAutoStartRecording(RecordingStatus.RECORDING, countdownActive = false))
         assertFalse(shouldAutoStartRecording(RecordingStatus.RECORDING, countdownActive = true))
+        assertFalse(shouldAutoStartRecording(RecordingStatus.PAUSED, countdownActive = false))
+        assertFalse(shouldAutoStartRecording(RecordingStatus.PAUSED, countdownActive = true))
         assertFalse(shouldAutoStartRecording(RecordingStatus.SAVING, countdownActive = false))
         assertFalse(shouldAutoStartRecording(RecordingStatus.SAVING, countdownActive = true))
+    }
+
+    @Test
+    fun activeRecordingCoversRecordingAndPausedOnly() {
+        assertFalse(isActiveRecording(RecordingStatus.IDLE))
+        assertTrue(isActiveRecording(RecordingStatus.RECORDING))
+        assertTrue(isActiveRecording(RecordingStatus.PAUSED))
+        assertFalse(isActiveRecording(RecordingStatus.SAVING))
+    }
+
+    @Test
+    fun pausedStatusKeepsElapsedAndConsumesErrorIndependently() {
+        val paused = SavedRecording(
+            fileName = "录屏_20260101_120000.mp4",
+            uri = "content://media/1",
+            sizeBytes = 10L,
+            durationMs = 20L,
+            savedAtMs = 30L,
+        )
+        ScreenRecorderController.update {
+            it.copy(
+                status = RecordingStatus.PAUSED,
+                elapsedMs = 4_200L,
+                saved = paused,
+                error = RecordingError.SAVE_FAILED,
+            )
+        }
+
+        val state = ScreenRecorderController.state.value
+        assertEquals(RecordingStatus.PAUSED, state.status)
+        assertEquals(4_200L, state.elapsedMs)
+        assertEquals(paused, state.saved)
+        assertEquals(RecordingError.SAVE_FAILED, state.error)
     }
 
     @Test

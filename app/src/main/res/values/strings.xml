@@ -8,14 +8,18 @@
     <string name="status_idle">准备就绪</string>
     <string name="status_countdown">倒计时</string>
     <string name="status_recording">正在录屏</string>
+    <string name="status_paused">已暂停</string>
     <string name="status_saving">正在保存</string>
     <string name="hint_idle">点击下方按钮开始录屏，先弹出系统投屏授权，再经过倒计时开始录制</string>
     <string name="hint_countdown">即将开始录屏，请切换到要录制的画面</string>
     <string name="hint_recording">正在录屏，切到后台或熄屏也会继续</string>
+    <string name="hint_paused">录制已暂停，点击「继续」恢复或点击「停止并保存」结束</string>
     <string name="hint_saving">正在保存视频到相册，请稍候</string>
     <string name="format_tag">MP4 · H.264</string>
     <string name="action_start">开始录屏</string>
     <string name="action_stop">停止并保存</string>
+    <string name="action_pause">暂停</string>
+    <string name="action_resume">继续</string>
     <string name="action_cancel">取消</string>
     <string name="action_share">分享</string>
     <string name="action_share_saved">分享录屏</string>
@@ -88,6 +92,7 @@
     <string name="widget_title">录屏</string>
     <string name="widget_status_idle">准备就绪</string>
     <string name="widget_status_recording">正在录屏</string>
+    <string name="widget_status_paused">已暂停</string>
     <string name="widget_description">桌面小组件：显示录制状态，一键开始或停止录屏</string>
 
     <!-- 快捷设置磁贴 -->
@@ -95,6 +100,7 @@
     <string name="tile_label_stop">停止录屏</string>
     <string name="tile_subtitle_idle">点击开始</string>
     <string name="tile_subtitle_recording">正在录屏</string>
+    <string name="tile_subtitle_paused">已暂停</string>
 
     <!-- 倒计时 -->
     <string name="countdown_title">准备录屏</string>
@@ -164,6 +170,10 @@
     <string name="notification_result_channel_description">录屏保存完成后的分享通知</string>
     <string name="notification_recording">正在录屏</string>
     <string name="notification_recording_text">已录制 %1$s · 点击返回录屏</string>
+    <string name="notification_paused">已暂停录屏</string>
+    <string name="notification_paused_text">已录制 %1$s · 已暂停</string>
+    <string name="notification_action_pause">暂停</string>
+    <string name="notification_action_resume">继续</string>
     <string name="notification_action_stop">停止并保存</string>
     <string name="notification_saved_title">录屏已保存</string>
     <string name="notification_saved_text">%1$s · %2$s · 已保存到相册</string>

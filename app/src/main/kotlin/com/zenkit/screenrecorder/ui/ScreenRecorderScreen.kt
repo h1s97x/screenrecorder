@@ -121,7 +121,7 @@ private class ProjectionGrant(
     val countdownMs: Long,
 )
 
-private enum class HeroStatus { IDLE, COUNTDOWN, RECORDING, SAVING }
+private enum class HeroStatus { IDLE, COUNTDOWN, RECORDING, PAUSED, SAVING }
 
 @Composable
 fun ScreenRecorderRoute(
@@ -220,7 +220,7 @@ fun ScreenRecorderRoute(
 
     val onPrimaryClick: () -> Unit = primary@{
         when {
-            state.status == RecordingStatus.RECORDING -> {
+            state.status == RecordingStatus.RECORDING || state.status == RecordingStatus.PAUSED -> {
                 haptics.confirm()
                 ScreenRecordingService.stop(context.applicationContext)
             }
@@ -273,8 +273,13 @@ fun ScreenRecorderRoute(
     val heroStatus = when {
         pendingGrant != null -> HeroStatus.COUNTDOWN
         state.status == RecordingStatus.RECORDING -> HeroStatus.RECORDING
+        state.status == RecordingStatus.PAUSED -> HeroStatus.PAUSED
         state.status == RecordingStatus.SAVING -> HeroStatus.SAVING
         else -> HeroStatus.IDLE
+    }
+    val onPauseClick: () -> Unit = {
+        haptics.tick()
+        ScreenRecordingService.togglePause(context.applicationContext)
     }
     // 桌面快捷方式 / 磁贴入口：打开「我的录屏」或自动走一遍「开始录屏」
     LaunchedEffect(launchAction) {
@@ -338,6 +343,7 @@ fun ScreenRecorderRoute(
                     audioNeedsPermission = audioNeedsPermission,
                     lastSaved = lastSaved,
                     onPrimaryClick = onPrimaryClick,
+                    onPauseClick = onPauseClick,
                     onOpenLibrary = {
                         haptics.tick()
                         pageName = AppPage.LIBRARY.name
@@ -443,6 +449,7 @@ private fun HomeContent(
     audioNeedsPermission: Boolean,
     lastSaved: SavedRecording?,
     onPrimaryClick: () -> Unit,
+    onPauseClick: () -> Unit,
     onOpenLibrary: () -> Unit,
     onShareSaved: (SavedRecording) -> Unit,
     onDismissSaved: () -> Unit,
@@ -465,6 +472,7 @@ private fun HomeContent(
                 elapsedMs = state.elapsedMs,
                 configSummary = configSummary(config, settings.audioMode, sdkInt),
                 onPrimaryClick = onPrimaryClick,
+                onPauseClick = onPauseClick,
             )
         }
     }
@@ -620,45 +628,51 @@ private fun HeroCard(
     elapsedMs: Long,
     configSummary: String,
     onPrimaryClick: () -> Unit,
+    onPauseClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val accent = recordingAccent()
     val recording = status == HeroStatus.RECORDING
+    val paused = status == HeroStatus.PAUSED
+    val active = recording || paused
     val pillColor = when (status) {
         HeroStatus.IDLE -> scheme.onSurfaceVariant
         HeroStatus.COUNTDOWN -> scheme.primary
         HeroStatus.RECORDING -> accent
+        HeroStatus.PAUSED -> scheme.tertiary
         HeroStatus.SAVING -> scheme.primary
     }
     val pillText = when (status) {
         HeroStatus.IDLE -> stringResource(R.string.status_idle)
         HeroStatus.COUNTDOWN -> stringResource(R.string.status_countdown)
         HeroStatus.RECORDING -> stringResource(R.string.status_recording)
+        HeroStatus.PAUSED -> stringResource(R.string.status_paused)
         HeroStatus.SAVING -> stringResource(R.string.status_saving)
     }
     val hint = when (status) {
         HeroStatus.IDLE -> stringResource(R.string.hint_idle)
         HeroStatus.COUNTDOWN -> stringResource(R.string.hint_countdown)
         HeroStatus.RECORDING -> stringResource(R.string.hint_recording)
+        HeroStatus.PAUSED -> stringResource(R.string.hint_paused)
         HeroStatus.SAVING -> stringResource(R.string.hint_saving)
     }
     val actionLabel = when (status) {
-        HeroStatus.RECORDING -> stringResource(R.string.action_stop)
+        HeroStatus.RECORDING, HeroStatus.PAUSED -> stringResource(R.string.action_stop)
         HeroStatus.SAVING -> stringResource(R.string.status_saving)
         else -> stringResource(R.string.action_start)
     }
     val timerColor by animateColorAsState(
-        targetValue = if (recording) accent else scheme.onSurface,
+        targetValue = if (active) accent else scheme.onSurface,
         animationSpec = RecorderMotion.mediumTween(),
         label = "heroTimerColor",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (recording) accent.copy(alpha = 0.45f) else scheme.outlineVariant.copy(alpha = 0.8f),
+        targetValue = if (active) accent.copy(alpha = 0.45f) else scheme.outlineVariant.copy(alpha = 0.8f),
         animationSpec = RecorderMotion.mediumTween(),
         label = "heroBorderColor",
     )
     val cardColor by animateColorAsState(
-        targetValue = if (recording) lerp(scheme.surface, accent, 0.06f) else scheme.surface,
+        targetValue = if (active) lerp(scheme.surface, accent, 0.06f) else scheme.surface,
         animationSpec = RecorderMotion.mediumTween(),
         label = "heroCardColor",
     )
@@ -667,7 +681,7 @@ private fun HeroCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RecorderHeroShape,
         color = cardColor,
-        border = BorderStroke(if (recording) 1.5.dp else 1.dp, borderColor),
+        border = BorderStroke(if (active) 1.5.dp else 1.dp, borderColor),
     ) {
         Column(
             modifier = Modifier
@@ -721,23 +735,45 @@ private fun HeroCard(
                 )
             }
             Spacer(Modifier.height(20.dp))
-            CircleActionButton(
-                icon = if (recording) AppIcon.STOP else AppIcon.RECORD,
-                contentDescription = actionLabel,
-                onClick = onPrimaryClick,
-                size = 80.dp,
-                iconSize = 32.dp,
-                containerColor = if (recording) accent else scheme.primary,
-                contentColor = if (recording) Color.White else scheme.onPrimary,
-                enabled = status != HeroStatus.SAVING,
-                halo = recording,
-                loading = status == HeroStatus.SAVING,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                if (active) {
+                    val pauseLabel = if (paused) {
+                        stringResource(R.string.action_resume)
+                    } else {
+                        stringResource(R.string.action_pause)
+                    }
+                    CircleActionButton(
+                        icon = if (paused) AppIcon.PLAY else AppIcon.PAUSE,
+                        contentDescription = pauseLabel,
+                        onClick = onPauseClick,
+                        size = 56.dp,
+                        iconSize = 22.dp,
+                        containerColor = scheme.surfaceContainerHigh,
+                        contentColor = scheme.onSurface,
+                    )
+                    Spacer(Modifier.width(20.dp))
+                }
+                CircleActionButton(
+                    icon = if (active) AppIcon.STOP else AppIcon.RECORD,
+                    contentDescription = actionLabel,
+                    onClick = onPrimaryClick,
+                    size = 80.dp,
+                    iconSize = 32.dp,
+                    containerColor = if (active) accent else scheme.primary,
+                    contentColor = if (active) Color.White else scheme.onPrimary,
+                    enabled = status != HeroStatus.SAVING,
+                    halo = recording,
+                    loading = status == HeroStatus.SAVING,
+                )
+            }
             Spacer(Modifier.height(8.dp))
             Text(
                 text = actionLabel,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (recording) accent else scheme.primary,
+                color = if (active) accent else scheme.primary,
             )
             Spacer(Modifier.height(10.dp))
             Text(

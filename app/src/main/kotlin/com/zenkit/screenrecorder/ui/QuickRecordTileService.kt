@@ -11,6 +11,7 @@ import com.zenkit.screenrecorder.domain.launch.AppLaunchAction
 import com.zenkit.screenrecorder.recorder.RecordingStatus
 import com.zenkit.screenrecorder.recorder.ScreenRecorderController
 import com.zenkit.screenrecorder.recorder.ScreenRecordingService
+import com.zenkit.screenrecorder.recorder.isActiveRecording
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,7 +49,7 @@ class QuickRecordTileService : TileService() {
 
     override fun onClick() {
         when (ScreenRecorderController.state.value.status) {
-            RecordingStatus.RECORDING -> ScreenRecordingService.stop(this)
+            RecordingStatus.RECORDING, RecordingStatus.PAUSED -> ScreenRecordingService.stop(this)
             RecordingStatus.IDLE, RecordingStatus.SAVING -> openApp()
         }
     }
@@ -74,13 +75,16 @@ class QuickRecordTileService : TileService() {
 
     private fun render(status: RecordingStatus) {
         val tile = qsTile ?: return
-        val recording = status == RecordingStatus.RECORDING
-        tile.state = if (recording) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = getString(if (recording) R.string.tile_label_stop else R.string.tile_label_start)
+        val active = isActiveRecording(status)
+        tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.label = getString(if (active) R.string.tile_label_stop else R.string.tile_label_start)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = getString(
-                if (recording) R.string.tile_subtitle_recording else R.string.tile_subtitle_idle,
-            )
+            val subtitleRes = when (status) {
+                RecordingStatus.RECORDING -> R.string.tile_subtitle_recording
+                RecordingStatus.PAUSED -> R.string.tile_subtitle_paused
+                RecordingStatus.IDLE, RecordingStatus.SAVING -> R.string.tile_subtitle_idle
+            }
+            tile.subtitle = getString(subtitleRes)
         }
         tile.updateTile()
     }

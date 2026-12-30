@@ -51,7 +51,7 @@ object ScreenRecordingNotifier {
         }
     }
 
-    fun buildOngoing(context: Context, elapsedMs: Long): Notification {
+    fun buildOngoing(context: Context, elapsedMs: Long, paused: Boolean = false): Notification {
         ensureChannels(context)
         val contentIntent = PendingIntent.getActivity(
             context,
@@ -67,11 +67,20 @@ object ScreenRecordingNotifier {
             Intent(context, ScreenRecordingService::class.java).setAction(ScreenRecordingService.ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val toggleIntent = PendingIntent.getService(
+            context,
+            3,
+            Intent(context, ScreenRecordingService::class.java).setAction(ScreenRecordingService.ACTION_TOGGLE_PAUSE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val titleRes = if (paused) R.string.notification_paused else R.string.notification_recording
+        val textRes = if (paused) R.string.notification_paused_text else R.string.notification_recording_text
+        val toggleLabelRes = if (paused) R.string.notification_action_resume else R.string.notification_action_pause
         return NotificationCompat.Builder(context, CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(context.getString(R.string.notification_recording))
+            .setContentTitle(context.getString(titleRes))
             .setContentText(
-                context.getString(R.string.notification_recording_text, RecordingFormatter.formatDuration(elapsedMs)),
+                context.getString(textRes, RecordingFormatter.formatDuration(elapsedMs)),
             )
             .setContentIntent(contentIntent)
             .setOngoing(true)
@@ -80,14 +89,15 @@ object ScreenRecordingNotifier {
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(0, context.getString(toggleLabelRes), toggleIntent)
             .addAction(0, context.getString(R.string.notification_action_stop), stopIntent)
             .build()
     }
 
-    fun updateOngoing(context: Context, elapsedMs: Long) {
+    fun updateOngoing(context: Context, elapsedMs: Long, paused: Boolean = false) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
-        runCatching { manager.notify(ONGOING_ID, buildOngoing(context, elapsedMs)) }
+        runCatching { manager.notify(ONGOING_ID, buildOngoing(context, elapsedMs, paused)) }
     }
 
     fun showSaved(context: Context, saved: SavedRecording) {

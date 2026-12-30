@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import com.zenkit.screenrecorder.ScreenRecorderApplication
 import com.zenkit.screenrecorder.data.AndroidScreenRecorder
 import com.zenkit.screenrecorder.data.ScreenRecorderEngine
+import com.zenkit.screenrecorder.domain.recording.ActiveTimeTracker
 import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
 import com.zenkit.screenrecorder.domain.recording.RecordingConfig
 import com.zenkit.screenrecorder.domain.recording.RecordingNaming
@@ -46,7 +47,10 @@ class ScreenRecordingService : Service() {
     private var fileName: String? = null
     private var width = 0
     private var height = 0
-    private var startedAtMs = 0L
+    private val activeTime = ActiveTimeTracker()
+
+    @Volatile
+    private var paused = false
     private var stopping = false
     private var tickerJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -58,6 +62,7 @@ class ScreenRecordingService : Service() {
         when (intent?.action) {
             ACTION_START -> handleStart(intent)
             ACTION_STOP -> stopAndSave()
+            ACTION_TOGGLE_PAUSE -> togglePause()
             else -> if (engine == null && !stopping) stopSelf()
         }
         return START_NOT_STICKY
@@ -144,7 +149,8 @@ class ScreenRecordingService : Service() {
         engine = recorder
         tempFile = output
         fileName = RecordingNaming.defaultName(System.currentTimeMillis())
-        startedAtMs = SystemClock.elapsedRealtime()
+        paused = false
+        activeTime.start(SystemClock.elapsedRealtime())
         lastNotifiedSecond = -1L
         acquireWakeLock()
         ScreenRecorderController.update {
@@ -157,18 +163,38 @@ class ScreenRecordingService : Service() {
         tickerJob?.cancel()
         tickerJob = scope.launch {
             while (isActive && !stopping && engine != null) {
-                val elapsed = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
+                val elapsed = activeTime.elapsedMs(SystemClock.elapsedRealtime())
                 ScreenRecorderController.update { state ->
-                    if (state.status == RecordingStatus.RECORDING) state.copy(elapsedMs = elapsed) else state
+                    if (isActiveRecording(state.status)) state.copy(elapsedMs = elapsed) else state
                 }
                 val second = elapsed / 1000L
-                if (second != lastNotifiedSecond) {
+                // 暂停期间计时冻结，不重复刷新通知（避免把暂停文案刷回录制文案）
+                if (!paused && second != lastNotifiedSecond) {
                     lastNotifiedSecond = second
-                    ScreenRecordingNotifier.updateOngoing(this@ScreenRecordingService, elapsed)
+                    ScreenRecordingNotifier.updateOngoing(this@ScreenRecordingService, elapsed, paused = false)
                 }
                 delay(TICK_INTERVAL_MS)
             }
         }
+    }
+
+    private fun togglePause() {
+        if (stopping) return
+        val currentEngine = engine ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (paused) {
+            activeTime.resume(now)
+            currentEngine.resume()
+            paused = false
+            lastNotifiedSecond = -1L
+            ScreenRecorderController.update { it.copy(status = RecordingStatus.RECORDING) }
+        } else {
+            activeTime.pause(now)
+            currentEngine.pause()
+            paused = true
+            ScreenRecorderController.update { it.copy(status = RecordingStatus.PAUSED) }
+        }
+        ScreenRecordingNotifier.updateOngoing(this, activeTime.elapsedMs(now), paused)
     }
 
     private fun stopAndSave() {
@@ -191,11 +217,9 @@ class ScreenRecordingService : Service() {
         tempFile = null
         val currentName = fileName
         fileName = null
-        val elapsed = if (startedAtMs > 0L) {
-            (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
-        } else {
-            0L
-        }
+        val elapsed = activeTime.elapsedMs(SystemClock.elapsedRealtime())
+        activeTime.reset()
+        paused = false
         ScreenRecorderController.update { it.copy(status = RecordingStatus.SAVING, elapsedMs = elapsed) }
 
         scope.launch {
@@ -266,7 +290,7 @@ class ScreenRecordingService : Service() {
             // 服务被系统销毁（正常停止不会走到这里）：尽量封口并保存已录内容
             val file = tempFile
             val name = fileName
-            val elapsed = if (startedAtMs > 0L) (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L) else 0L
+            val elapsed = activeTime.elapsedMs(SystemClock.elapsedRealtime())
             tempFile = null
             fileName = null
             val stopped = runCatching { currentEngine.stop() }.getOrDefault(false)
@@ -284,6 +308,8 @@ class ScreenRecordingService : Service() {
             runCatching { file?.delete() }
             ScreenRecorderController.update { it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L) }
         }
+        activeTime.reset()
+        paused = false
         releaseProjection()
         releaseWakeLock()
         scope.cancel()
@@ -323,6 +349,7 @@ class ScreenRecordingService : Service() {
     companion object {
         const val ACTION_START = "com.zenkit.screenrecorder.action.START"
         const val ACTION_STOP = "com.zenkit.screenrecorder.action.STOP"
+        const val ACTION_TOGGLE_PAUSE = "com.zenkit.screenrecorder.action.TOGGLE_PAUSE"
         private const val EXTRA_RESULT_CODE = "extra_result_code"
         private const val EXTRA_RESULT_DATA = "extra_result_data"
         private const val EXTRA_WIDTH = "extra_width"
@@ -360,6 +387,14 @@ class ScreenRecordingService : Service() {
             runCatching {
                 context.startService(
                     Intent(context, ScreenRecordingService::class.java).setAction(ACTION_STOP),
+                )
+            }
+        }
+
+        fun togglePause(context: Context) {
+            runCatching {
+                context.startService(
+                    Intent(context, ScreenRecordingService::class.java).setAction(ACTION_TOGGLE_PAUSE),
                 )
             }
         }

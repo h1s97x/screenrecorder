@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 enum class AppIcon {
     RECORD,
     STOP,
+    PAUSE,
     SHARE,
     CHECK,
     MIC,
@@ -72,6 +73,21 @@ fun AppIconImage(
                 size = Size(11f * unit, 11f * unit),
                 cornerRadius = CornerRadius(2.6f * unit, 2.6f * unit),
             )
+
+            AppIcon.PAUSE -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = p(6.5f, 5.5f),
+                    size = Size(4.2f * unit, 13f * unit),
+                    cornerRadius = CornerRadius(1.3f * unit, 1.3f * unit),
+                )
+                drawRoundRect(
+                    color = tint,
+                    topLeft = p(13.3f, 5.5f),
+                    size = Size(4.2f * unit, 13f * unit),
+                    cornerRadius = CornerRadius(1.3f * unit, 1.3f * unit),
+                )
+            }
 
             AppIcon.SHARE -> {
                 drawCircle(tint, radius = 2.4f * unit, center = p(6f, 12f))
