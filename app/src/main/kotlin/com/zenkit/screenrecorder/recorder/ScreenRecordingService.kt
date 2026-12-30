@@ -180,6 +180,8 @@ class ScreenRecordingService : Service() {
         // Android 14+ 要求在使用投影创建虚拟屏之前注册 Callback，系统停止投屏时立即收到 onStop
         val callback = object : MediaProjection.Callback() {
             override fun onStop() {
+                // 仅处理当前投影的回调，避免上一次投影的滞后回调误触发新录制收尾
+                if (projection !== mediaProjection) return
                 onProjectionStoppedBySystem()
             }
         }
