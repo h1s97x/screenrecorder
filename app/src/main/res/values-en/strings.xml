@@ -159,6 +159,7 @@
     <string name="error_start_failed">Unable to start recording. Check permissions or try again.</string>
     <string name="error_too_short">Recording was too short (under 1 second) and was not saved</string>
     <string name="error_save_failed">Failed to save recording. Please try again.</string>
+    <string name="error_restart_failed">Failed to restart recording after rotation. Recording has ended; the segment before rotation was saved when possible.</string>
     <string name="snackbar_share_failed">No app available to share</string>
     <string name="snackbar_saved">Saved: %1$s</string>
     <string name="snackbar_countdown_cancelled">Recording cancelled</string>

@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.update
 
 enum class RecordingStatus { IDLE, RECORDING, PAUSED, SAVING }
 
-enum class RecordingError { START_FAILED, TOO_SHORT, SAVE_FAILED }
+enum class RecordingError { START_FAILED, TOO_SHORT, SAVE_FAILED, RESTART_FAILED }
 
 /** 保存成功但需要提醒用户的问题，例如音轨未能采集导致无声。 */
 enum class RecordingWarning { AUDIO_FAILED }

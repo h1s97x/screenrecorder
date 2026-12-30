@@ -5,6 +5,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -13,6 +15,8 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.DisplayMetrics
+import android.view.Display
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.zenkit.screenrecorder.ScreenRecorderApplication
@@ -22,6 +26,7 @@ import com.zenkit.screenrecorder.domain.recording.ActiveTimeTracker
 import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
 import com.zenkit.screenrecorder.domain.recording.RecordingConfig
 import com.zenkit.screenrecorder.domain.recording.RecordingNaming
+import com.zenkit.screenrecorder.domain.recording.RecordingRotation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,6 +60,12 @@ class ScreenRecordingService : Service() {
     private var tickerJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastNotifiedSecond = -1L
+    private var recordingConfig: RecordingConfig? = null
+    private var segmentStartActiveMs = 0L
+    private var displayManager: DisplayManager? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
+    private var rebuilding = false
+    private var pendingStopAfterRebuild = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -69,7 +80,7 @@ class ScreenRecordingService : Service() {
     }
 
     private fun handleStart(intent: Intent) {
-        if (engine != null || stopping) return
+        if (engine != null || stopping || rebuilding) return
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
         val resultData: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
@@ -91,6 +102,10 @@ class ScreenRecordingService : Service() {
         }
         width = config.width
         height = config.height
+        recordingConfig = config
+        segmentStartActiveMs = 0L
+        rebuilding = false
+        pendingStopAfterRebuild = false
 
         val fgsType = if (config.audioMode == AudioSourceMode.MICROPHONE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
@@ -157,6 +172,7 @@ class ScreenRecordingService : Service() {
             it.copy(status = RecordingStatus.RECORDING, elapsedMs = 0L, saved = null, error = null)
         }
         startTicker()
+        registerDisplayListener()
     }
 
     private fun startTicker() {
@@ -179,7 +195,7 @@ class ScreenRecordingService : Service() {
     }
 
     private fun togglePause() {
-        if (stopping) return
+        if (stopping || rebuilding) return
         val currentEngine = engine ?: return
         val now = SystemClock.elapsedRealtime()
         if (paused) {
@@ -197,11 +213,228 @@ class ScreenRecordingService : Service() {
         ScreenRecordingNotifier.updateOngoing(this, activeTime.elapsedMs(now), paused)
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        handleDisplayChanged()
+    }
+
+    private fun registerDisplayListener() {
+        if (displayListener != null) return
+        val manager = getSystemService(DisplayManager::class.java) ?: return
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+
+            override fun onDisplayRemoved(displayId: Int) = Unit
+
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId == Display.DEFAULT_DISPLAY) handleDisplayChanged()
+            }
+        }
+        runCatching { manager.registerDisplayListener(listener, Handler(Looper.getMainLooper())) }.onSuccess {
+            displayManager = manager
+            displayListener = listener
+        }
+    }
+
+    private fun unregisterDisplayListener() {
+        val manager = displayManager
+        val listener = displayListener
+        displayManager = null
+        displayListener = null
+        if (manager != null && listener != null) runCatching { manager.unregisterDisplayListener(listener) }
+    }
+
+    private fun handleDisplayChanged() {
+        if (stopping || rebuilding) return
+        val currentConfig = recordingConfig ?: return
+        if (engine == null) return
+        val (screenWidth, screenHeight) = currentScreenSize()
+        val flipped = RecordingRotation.isOrientationFlip(
+            currentConfig.width,
+            currentConfig.height,
+            screenWidth,
+            screenHeight,
+        )
+        if (!flipped) return
+        startRotationRebuild(currentConfig)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun currentScreenSize(): Pair<Int, Int> {
+        val manager = displayManager ?: getSystemService(DisplayManager::class.java)
+        val display = runCatching { manager?.getDisplay(Display.DEFAULT_DISPLAY) }.getOrNull()
+        if (display != null) {
+            val metrics = DisplayMetrics()
+            runCatching { display.getRealMetrics(metrics) }
+            if (metrics.widthPixels > 0 && metrics.heightPixels > 0) {
+                return metrics.widthPixels to metrics.heightPixels
+            }
+        }
+        val fallback = resources.displayMetrics
+        return fallback.widthPixels to fallback.heightPixels
+    }
+
+    private fun startRotationRebuild(currentConfig: RecordingConfig) {
+        val currentEngine = engine ?: return
+        val mediaProjection = projection ?: return
+        val currentFile = tempFile ?: return
+        val now = SystemClock.elapsedRealtime()
+        val segmentDurationMs = (activeTime.elapsedMs(now) - segmentStartActiveMs).coerceAtLeast(0L)
+        val segmentName = fileName
+        val segmentWidth = width
+        val segmentHeight = height
+        val nextConfig = RecordingRotation.rotate(currentConfig)
+        rebuilding = true
+        pendingStopAfterRebuild = false
+        engine = null
+        tempFile = null
+        fileName = null
+        recordingConfig = nextConfig
+        width = nextConfig.width
+        height = nextConfig.height
+        val nextFile = File(cacheDir, "screenrecording_${System.currentTimeMillis()}.mp4")
+        val nextEngine = AndroidScreenRecorder(applicationContext, nextConfig)
+
+        scope.launch {
+            // 1. 封口并保存旋转前的分段（静默：仅发已保存通知，不打断当前录制状态）
+            val savedSegment = withContext(Dispatchers.IO) {
+                finalizeSegment(currentEngine, currentFile, segmentName, segmentDurationMs, segmentWidth, segmentHeight)
+            }
+            if (savedSegment != null) {
+                ScreenRecordingNotifier.showSaved(this@ScreenRecordingService, savedSegment)
+            }
+            if (pendingStopAfterRebuild) {
+                pendingStopAfterRebuild = false
+                rebuilding = false
+                finishStopAfterRebuild(savedSegment)
+                return@launch
+            }
+            // 2. 用同一 MediaProjection 按旋转后的尺寸启动新分段
+            val started = withContext(Dispatchers.IO) {
+                try {
+                    nextEngine.start(mediaProjection, nextFile)
+                    true
+                } catch (_: Throwable) {
+                    runCatching { nextFile.delete() }
+                    false
+                }
+            }
+            rebuilding = false
+            if (!started) {
+                finishRebuildFailure()
+                return@launch
+            }
+            engine = nextEngine
+            tempFile = nextFile
+            fileName = RecordingNaming.defaultName(System.currentTimeMillis())
+            segmentStartActiveMs = activeTime.elapsedMs(SystemClock.elapsedRealtime())
+            if (paused) nextEngine.pause()
+            startTicker()
+            if (pendingStopAfterRebuild) {
+                // 重建期间又收到停止指令：丢弃刚开始的新分段，按已保存的旧分段收尾
+                pendingStopAfterRebuild = false
+                withContext(Dispatchers.IO) {
+                    runCatching { nextEngine.stop() }
+                    runCatching { nextFile.delete() }
+                }
+                engine = null
+                tempFile = null
+                fileName = null
+                finishStopAfterRebuild(savedSegment)
+            }
+        }
+    }
+
+    private fun finalizeSegment(
+        currentEngine: ScreenRecorderEngine,
+        file: File,
+        name: String?,
+        durationMs: Long,
+        segmentWidth: Int,
+        segmentHeight: Int,
+    ): SavedRecording? {
+        val stopped = runCatching { currentEngine.stop() == true }.getOrDefault(false)
+        val outcome = currentEngine.audioOutcome
+        val warning = if (stopped) audioWarningFor(outcome) else null
+        val valid = stopped && file.isFile && file.length() > 0L && durationMs >= MIN_VALID_DURATION_MS
+        val saved = if (valid) {
+            val saver = (application as ScreenRecorderApplication).container.videoSaver
+            runCatching {
+                saver.save(
+                    sourceFile = file,
+                    fileName = name ?: RecordingNaming.defaultName(System.currentTimeMillis()),
+                    durationMs = durationMs,
+                    width = segmentWidth,
+                    height = segmentHeight,
+                )
+            }.getOrNull()
+        } else {
+            null
+        }
+        runCatching { file.delete() }
+        return saved?.let {
+            SavedRecording(
+                fileName = it.fileName,
+                uri = it.uri,
+                sizeBytes = it.sizeBytes,
+                durationMs = it.durationMs,
+                savedAtMs = it.savedAtMs,
+                warning = warning,
+            )
+        }
+    }
+
+    private fun finishStopAfterRebuild(saved: SavedRecording?) {
+        val elapsed = activeTime.elapsedMs(SystemClock.elapsedRealtime())
+        activeTime.reset()
+        paused = false
+        recordingConfig = null
+        segmentStartActiveMs = 0L
+        unregisterDisplayListener()
+        releaseProjection()
+        releaseWakeLock()
+        val error = when {
+            saved != null -> null
+            elapsed < MIN_VALID_DURATION_MS -> RecordingError.TOO_SHORT
+            else -> RecordingError.SAVE_FAILED
+        }
+        ScreenRecorderController.update {
+            it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L, saved = saved, error = error)
+        }
+        stopForegroundCompat()
+        stopSelf()
+    }
+
+    private fun finishRebuildFailure() {
+        activeTime.reset()
+        paused = false
+        recordingConfig = null
+        segmentStartActiveMs = 0L
+        engine = null
+        tempFile = null
+        fileName = null
+        unregisterDisplayListener()
+        releaseProjection()
+        releaseWakeLock()
+        ScreenRecorderController.update {
+            it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L, error = RecordingError.RESTART_FAILED)
+        }
+        stopForegroundCompat()
+        stopSelf()
+    }
+
     private fun stopAndSave() {
         if (stopping) return
+        if (rebuilding) {
+            // 旋转重建期间收到停止指令：等当前分段保存完再收尾，避免丢掉已录内容
+            pendingStopAfterRebuild = true
+            return
+        }
         val currentEngine = engine
         if (currentEngine == null) {
             // 没有进行中的录制（重复的停止指令或系统重新投递）：不提示「录制过短 / 保存失败」，仅清理进行中状态
+            unregisterDisplayListener()
+            recordingConfig = null
             if (ScreenRecorderController.state.value.status != RecordingStatus.IDLE) {
                 ScreenRecorderController.update { it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L) }
             }
@@ -210,6 +443,7 @@ class ScreenRecordingService : Service() {
             return
         }
         stopping = true
+        unregisterDisplayListener()
         tickerJob?.cancel()
         tickerJob = null
         engine = null
@@ -274,6 +508,7 @@ class ScreenRecordingService : Service() {
     }
 
     private fun failStart() {
+        unregisterDisplayListener()
         ScreenRecorderController.update {
             it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L, error = RecordingError.START_FAILED)
         }
@@ -284,6 +519,8 @@ class ScreenRecordingService : Service() {
     override fun onDestroy() {
         tickerJob?.cancel()
         tickerJob = null
+        unregisterDisplayListener()
+        recordingConfig = null
         val currentEngine = engine
         engine = null
         if (currentEngine != null) {
