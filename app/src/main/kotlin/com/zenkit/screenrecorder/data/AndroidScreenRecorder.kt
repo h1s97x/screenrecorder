@@ -16,11 +16,13 @@ import android.media.projection.MediaProjection
 import android.os.Build
 import android.view.Surface
 import com.zenkit.screenrecorder.domain.recording.AudioMixer
+import com.zenkit.screenrecorder.domain.recording.EncoderCapabilityPolicy
 import com.zenkit.screenrecorder.domain.recording.EncoderSpecs
 import com.zenkit.screenrecorder.domain.recording.MicMutePolicy
 import com.zenkit.screenrecorder.domain.recording.PauseTimeline
 import com.zenkit.screenrecorder.domain.recording.RecordingConfig
 import com.zenkit.screenrecorder.domain.recording.SystemAudioTogglePolicy
+import com.zenkit.screenrecorder.domain.recording.VideoAdjustment
 import java.io.File
 import java.nio.ByteBuffer
 
@@ -48,6 +50,9 @@ interface ScreenRecorderEngine {
 
     /** 音轨采集结果，供上层在保存结果里提示无声降级；stop 之后仍可读取。 */
     val audioOutcome: AudioCaptureOutcome get() = AudioCaptureOutcome.DISABLED
+
+    /** 启动时因编码器能力不足对画质做过的降档项（分辨率 / 帧率 / 码率）；未降档为空。stop 之后仍可读取。 */
+    val videoAdjustments: Set<VideoAdjustment> get() = emptySet()
 }
 
 /**
@@ -93,6 +98,10 @@ class AndroidScreenRecorder(
     override var audioOutcome: AudioCaptureOutcome = AudioCaptureOutcome.DISABLED
         private set
 
+    @Volatile
+    override var videoAdjustments: Set<VideoAdjustment> = emptySet()
+        private set
+
     private var audioEnabled = false
     private var audioSampleRate = 48_000
     private var audioChannels = 2
@@ -117,6 +126,7 @@ class AndroidScreenRecorder(
     override fun start(projection: MediaProjection, outputFile: File) {
         check(!started) { "already started" }
         this.projection = projection
+        videoAdjustments = emptySet()
         try {
             outputFile.parentFile?.mkdirs()
             muxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -193,7 +203,14 @@ class AndroidScreenRecorder(
     }
 
     private fun setupVideoEncoder() {
-        val spec = EncoderSpecs.video(config)
+        val requested = EncoderSpecs.video(config)
+        val encoder = MediaCodec.createEncoderByType(MIME_VIDEO)
+        // 配置前先按设备编码器能力预检并自动降档，避免不支持的画质组合直接启动失败
+        val probe = AndroidVideoEncoderCapability.fromCodec(encoder)
+        val fit = EncoderCapabilityPolicy.fit(requested, probe?.capability) { width, height, frameRate ->
+            probe?.isSizeAndRateSupported(width, height, frameRate) ?: true
+        }
+        val spec = fit.spec
         val format = MediaFormat.createVideoFormat(MIME_VIDEO, spec.width, spec.height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, spec.bitrateBps)
@@ -203,10 +220,15 @@ class AndroidScreenRecorder(
                 setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
             }
         }
-        val encoder = MediaCodec.createEncoderByType(MIME_VIDEO)
-        encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        inputSurface = encoder.createInputSurface()
-        encoder.start()
+        try {
+            encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            inputSurface = encoder.createInputSurface()
+            encoder.start()
+        } catch (t: Throwable) {
+            runCatching { encoder.release() }
+            throw t
+        }
+        videoAdjustments = fit.adjustments
         videoEncoder = encoder
     }
 
