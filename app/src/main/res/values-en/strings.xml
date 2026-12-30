@@ -109,14 +109,43 @@
     <string name="countdown_seconds">%1$d</string>
     <string name="countdown_cancel">Cancel countdown</string>
 
-    <!-- Recording options -->
-    <string name="settings_title">Recording options</string>
+    <string name="settings_title">Recording settings</string>
     <string name="settings_locked_hint">Options cannot be changed while recording</string>
-    <string name="settings_resolution">Resolution</string>
+    <string name="settings_section_video">Video</string>
+    <string name="settings_section_audio">Audio</string>
+    <string name="settings_section_other">Other</string>
+    <string name="settings_resolution">Quality</string>
     <string name="settings_frame_rate">Frame rate</string>
+    <string name="settings_frame_rate_hint">Higher frame rates look smoother but use more battery and storage</string>
     <string name="settings_bitrate">Bitrate</string>
-    <string name="settings_audio">Audio source</string>
+    <string name="settings_video_codec">Video codec</string>
+    <string name="video_codec_h264">H.264</string>
+    <string name="settings_audio">Audio</string>
     <string name="settings_countdown">Countdown</string>
+    <string name="audio_system_title">Record system audio</string>
+    <string name="audio_system_desc">Capture audio played by games, videos and other apps (Android 10+)</string>
+    <string name="audio_microphone_title">Record microphone</string>
+    <string name="audio_microphone_desc">Narrate while recording; can be combined with system audio</string>
+    <string name="audio_summary_both">System audio + microphone</string>
+    <string name="audio_summary_system">System audio</string>
+    <string name="audio_summary_microphone">Microphone</string>
+    <string name="screen_off_pause_title">Pause when screen is off</string>
+    <string name="screen_off_pause_desc">Pauses when the screen turns off and resumes when it is back on; stops and saves after 6 minutes off</string>
+    <string name="floating_controls_title">Floating controls</string>
+    <string name="floating_controls_desc">Shows a timer with system audio, microphone, pause and stop buttons at the top of the screen while recording</string>
+    <string name="outline_marker">%1$s</string>
+    <string name="settings_privacy_title">Recording privacy</string>
+    <string name="settings_privacy_note">Due to system restrictions, third-party apps cannot hide the status bar, notifications or other apps from screen recordings; this app\'s own floating controls are excluded from the recorded video.</string>
+    <string name="guide_overlay_title">Display over other apps permission</string>
+    <string name="guide_overlay_body">Floating controls need the "Display over other apps" permission; without it, controls are available in the notification only.</string>
+    <string name="guide_overlay_action">Grant</string>
+    <string name="overlay_status_recording">Recording…</string>
+    <string name="overlay_status_paused">Paused</string>
+    <string name="overlay_system_audio">System audio</string>
+    <string name="overlay_microphone">Microphone</string>
+    <string name="overlay_pause">Pause</string>
+    <string name="overlay_resume">Resume</string>
+    <string name="overlay_stop">Stop</string>
     <string name="countdown_value">%1$d s</string>
     <string name="countdown_off">Off</string>
     <string name="resolution_native">Original</string>
@@ -142,19 +171,19 @@
     <string name="guide_notification_title">Notification permission (Android 13+)</string>
     <string name="guide_notification_body">Used to show the recording status and "Stop" button in the notification bar, and the share notification after saving.</string>
     <string name="guide_microphone_title">Microphone permission</string>
-    <string name="guide_microphone_body">The current audio source includes the microphone or internal audio; microphone permission is needed to capture sound.</string>
+    <string name="guide_microphone_body">System audio or microphone is enabled; microphone permission is needed to capture sound.</string>
     <string name="guide_storage_title">Storage permission (Android 9 and below)</string>
     <string name="guide_storage_body">Used to save recordings to the public "Movies/ScreenRecorder" folder.</string>
     <string name="guide_permanently_denied">Permission was permanently denied. Enable it in system settings and try again.</string>
     <string name="guide_all_good">Permissions are ready. Starting a recording only needs the system capture confirmation.</string>
-    <string name="guide_audio_off_hint">The audio source is "Muted", so microphone permission is not needed.</string>
+    <string name="guide_audio_off_hint">System audio and microphone are both off, so microphone permission is not needed.</string>
 
     <!-- Saved -->
     <string name="saved_title">Recording saved</string>
     <string name="saved_location">Saved to gallery Movies/ScreenRecorder</string>
     <string name="saved_meta">%1$s · %2$s · %3$s</string>
     <string name="saved_name">%1$s</string>
-    <string name="saved_audio_warning">No audio was captured this time, so a silent video was saved. Check microphone permission or the audio source setting and try again.</string>
+    <string name="saved_audio_warning">No audio was captured this time, so a silent video was saved. Check microphone permission or the system audio / microphone switches and try again.</string>
 
     <!-- Messages and errors -->
     <string name="snackbar_permission_missing">Please grant the permissions highlighted below before starting</string>

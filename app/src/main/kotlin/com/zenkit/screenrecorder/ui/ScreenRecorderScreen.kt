@@ -51,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,8 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenkit.screenrecorder.R
 import com.zenkit.screenrecorder.domain.launch.AppLaunchAction
-import com.zenkit.screenrecorder.domain.recording.AudioModePolicy
-import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
+import com.zenkit.screenrecorder.domain.recording.AudioSourcePolicy
 import com.zenkit.screenrecorder.domain.recording.BitratePreset
 import com.zenkit.screenrecorder.domain.recording.Countdown
 import com.zenkit.screenrecorder.domain.recording.CountdownPreset
@@ -151,7 +151,11 @@ fun ScreenRecorderRoute(
             sdkInt = sdkInt,
         )
     }
-    val audioNeedsPermission = AudioModePolicy.needsAudioPermission(settings.audioMode, sdkInt)
+    val audioNeedsPermission = AudioSourcePolicy.needsAudioPermission(
+        settings.systemAudio,
+        settings.microphone,
+        sdkInt,
+    )
     var pendingGrant by remember { mutableStateOf<ProjectionGrant?>(null) }
     var pendingDelete by remember { mutableStateOf<List<LibraryRecording>?>(null) }
     var pendingAutoStart by remember { mutableStateOf(false) }
@@ -196,7 +200,14 @@ fun ScreenRecorderRoute(
                 pendingGrant = grant
             } else {
                 // 0 秒倒计时段位：授权通过后不显示倒计时遮罩，直接开始录制
-                ScreenRecordingService.start(context.applicationContext, grant.resultCode, grant.data, grant.config)
+                ScreenRecordingService.start(
+                    context.applicationContext,
+                    grant.resultCode,
+                    grant.data,
+                    grant.config,
+                    screenOffPause = settings.screenOffPause,
+                    floatingControls = settings.floatingControls,
+                )
             }
         } else {
             showMessage(context.getString(R.string.snackbar_countdown_cancelled))
@@ -365,7 +376,12 @@ fun ScreenRecorderRoute(
                     onResolution = viewModel::setResolution,
                     onFrameRate = viewModel::setFrameRate,
                     onBitrate = viewModel::setBitrate,
-                    onAudioMode = viewModel::setAudioMode,
+                    onSystemAudio = viewModel::setSystemAudio,
+                    onMicrophone = viewModel::setMicrophone,
+                    onScreenOffPause = viewModel::setScreenOffPause,
+                    onFloatingControls = viewModel::setFloatingControls,
+                    onRequestOverlayPermission = permissions.requestOverlayPermission,
+                    overlayGranted = permissions.overlayGranted,
                     onCountdown = viewModel::setCountdown,
                     onDismissProjection = viewModel::dismissProjectionGuide,
                 )
@@ -426,7 +442,14 @@ fun ScreenRecorderRoute(
                 onComplete = {
                     if (pendingGrant === grant) {
                         pendingGrant = null
-                        ScreenRecordingService.start(context.applicationContext, grant.resultCode, grant.data, grant.config)
+                        ScreenRecordingService.start(
+                            context.applicationContext,
+                            grant.resultCode,
+                            grant.data,
+                            grant.config,
+                            screenOffPause = settings.screenOffPause,
+                            floatingControls = settings.floatingControls,
+                        )
                     }
                 },
                 onCancel = {
@@ -465,7 +488,12 @@ private fun HomeContent(
     onResolution: (ResolutionPreset) -> Unit,
     onFrameRate: (FrameRatePreset) -> Unit,
     onBitrate: (BitratePreset) -> Unit,
-    onAudioMode: (AudioSourceMode) -> Unit,
+    onSystemAudio: (Boolean) -> Unit,
+    onMicrophone: (Boolean) -> Unit,
+    onScreenOffPause: (Boolean) -> Unit,
+    onFloatingControls: (Boolean) -> Unit,
+    onRequestOverlayPermission: () -> Unit,
+    overlayGranted: Boolean,
     onCountdown: (CountdownPreset) -> Unit,
     onDismissProjection: () -> Unit,
 ) {
@@ -478,10 +506,10 @@ private fun HomeContent(
             HeroCard(
                 status = heroStatus,
                 elapsedMs = state.elapsedMs,
-                configSummary = configSummary(config, settings.audioMode, sdkInt),
+                configSummary = configSummary(config),
                 onPrimaryClick = onPrimaryClick,
                 onPauseClick = onPauseClick,
-                micMuteAvailable = MicMutePolicy.supports(config.audioMode),
+                micMuteAvailable = MicMutePolicy.supports(config.microphone),
                 micMuted = state.micMuted,
                 onMicMuteClick = onMicMuteClick,
             )
@@ -521,12 +549,17 @@ private fun HomeContent(
                 config = config,
                 enabled = configEditable,
                 sdkInt = sdkInt,
-                audioSystemSupported = AudioModePolicy.isSupported(AudioSourceMode.SYSTEM, sdkInt),
+                audioSystemSupported = AudioSourcePolicy.isSystemSupported(sdkInt),
+                overlayGranted = overlayGranted,
+                onRequestOverlayPermission = onRequestOverlayPermission,
                 haptics = haptics,
                 onResolution = onResolution,
                 onFrameRate = onFrameRate,
                 onBitrate = onBitrate,
-                onAudioMode = onAudioMode,
+                onSystemAudio = onSystemAudio,
+                onMicrophone = onMicrophone,
+                onScreenOffPause = onScreenOffPause,
+                onFloatingControls = onFloatingControls,
                 onCountdown = onCountdown,
             )
         }
@@ -961,11 +994,16 @@ private fun SettingsCard(
     enabled: Boolean,
     sdkInt: Int,
     audioSystemSupported: Boolean,
+    overlayGranted: Boolean,
+    onRequestOverlayPermission: () -> Unit,
     haptics: RecorderHaptics,
     onResolution: (ResolutionPreset) -> Unit,
     onFrameRate: (FrameRatePreset) -> Unit,
     onBitrate: (BitratePreset) -> Unit,
-    onAudioMode: (AudioSourceMode) -> Unit,
+    onSystemAudio: (Boolean) -> Unit,
+    onMicrophone: (Boolean) -> Unit,
+    onScreenOffPause: (Boolean) -> Unit,
+    onFloatingControls: (Boolean) -> Unit,
     onCountdown: (CountdownPreset) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -995,8 +1033,10 @@ private fun SettingsCard(
             }
             Spacer(Modifier.height(14.dp))
 
-            SectionLabel(stringResource(R.string.settings_resolution))
+            SectionLabel(stringResource(R.string.settings_section_video))
             Spacer(Modifier.height(8.dp))
+            SectionLabel(stringResource(R.string.settings_resolution))
+            Spacer(Modifier.height(6.dp))
             OptionRow(
                 options = ResolutionPreset.entries.map {
                     ChipOption(it, resolutionLabel(it), null)
@@ -1009,7 +1049,13 @@ private fun SettingsCard(
 
             Spacer(Modifier.height(14.dp))
             SectionLabel(stringResource(R.string.settings_frame_rate))
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.settings_frame_rate_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(6.dp))
             OptionRow(
                 options = FrameRatePreset.entries.map {
                     ChipOption(it, stringResource(R.string.frame_rate_value, it.fps), null)
@@ -1034,26 +1080,76 @@ private fun SettingsCard(
             )
 
             Spacer(Modifier.height(14.dp))
-            SectionLabel(stringResource(R.string.settings_audio))
-            Spacer(Modifier.height(8.dp))
-            OptionRow(
-                options = AudioSourceMode.entries.map { mode ->
-                    ChipOption(
-                        value = mode,
-                        label = audioLabel(mode, sdkInt),
-                        sublabel = null,
-                        enabled = AudioModePolicy.isSupported(mode, sdkInt),
-                    )
-                },
-                selected = settings.audioMode,
-                enabled = enabled,
-                haptics = haptics,
-                onSelect = onAudioMode,
+            SectionLabel(stringResource(R.string.settings_video_codec))
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.video_codec_h264),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface,
             )
-            if (!audioSystemSupported) {
-                Spacer(Modifier.height(10.dp))
-                InfoBanner(text = stringResource(R.string.audio_system_unsupported))
+
+            Spacer(Modifier.height(16.dp))
+            SectionLabel(stringResource(R.string.settings_section_audio))
+            Spacer(Modifier.height(6.dp))
+            SettingSwitchRow(
+                title = stringResource(R.string.audio_system_title),
+                description = if (audioSystemSupported) {
+                    stringResource(R.string.audio_system_desc)
+                } else {
+                    stringResource(R.string.audio_system_unsupported)
+                },
+                checked = settings.systemAudio && audioSystemSupported,
+                enabled = enabled && audioSystemSupported,
+                onCheckedChange = onSystemAudio,
+            )
+            SettingSwitchRow(
+                title = stringResource(R.string.audio_microphone_title),
+                description = stringResource(R.string.audio_microphone_desc),
+                checked = settings.microphone,
+                enabled = enabled,
+                onCheckedChange = onMicrophone,
+            )
+
+            Spacer(Modifier.height(16.dp))
+            SectionLabel(stringResource(R.string.settings_section_other))
+            Spacer(Modifier.height(6.dp))
+            SettingSwitchRow(
+                title = stringResource(R.string.screen_off_pause_title),
+                description = stringResource(R.string.screen_off_pause_desc),
+                checked = settings.screenOffPause,
+                enabled = enabled,
+                onCheckedChange = onScreenOffPause,
+            )
+            SettingSwitchRow(
+                title = stringResource(R.string.floating_controls_title),
+                description = stringResource(R.string.floating_controls_desc),
+                checked = settings.floatingControls,
+                enabled = enabled,
+                onCheckedChange = onFloatingControls,
+            )
+            if (settings.floatingControls && !overlayGranted) {
+                Spacer(Modifier.height(8.dp))
+                InfoBanner(text = stringResource(R.string.guide_overlay_body))
+                Spacer(Modifier.height(8.dp))
+                SecondaryActionButton(
+                    text = stringResource(R.string.guide_overlay_action),
+                    onClick = onRequestOverlayPermission,
+                    enabled = enabled,
+                )
             }
+
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.settings_privacy_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.settings_privacy_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
 
             Spacer(Modifier.height(14.dp))
             SectionLabel(stringResource(R.string.settings_countdown))
@@ -1074,9 +1170,9 @@ private fun SettingsCard(
             )
 
             Spacer(Modifier.height(14.dp))
-            val estimate = RecordingFormatter.estimateBytesPerMinute(config.bitrateBps, config.audioMode)
+            val estimate = RecordingFormatter.estimateBytesPerMinute(config.bitrateBps, config.hasAudio)
             Text(
-                text = if (config.audioMode == AudioSourceMode.NONE) {
+                text = if (!config.hasAudio) {
                     stringResource(
                         R.string.settings_estimate_video_only,
                         RecordingFormatter.formatSize(estimate),
@@ -1266,6 +1362,40 @@ private fun <T> OptionRow(
 }
 
 @Composable
+private fun SettingSwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+        )
+    }
+}
+
+@Composable
 private fun SectionLabel(text: String) {
     Text(
         text = text,
@@ -1290,18 +1420,12 @@ private fun bitrateLabel(preset: BitratePreset): String = when (preset) {
 }
 
 @Composable
-private fun audioLabel(mode: AudioSourceMode, sdkInt: Int): String = when (mode) {
-    AudioSourceMode.SYSTEM -> stringResource(R.string.audio_system)
-    AudioSourceMode.MICROPHONE -> stringResource(R.string.audio_microphone)
-    AudioSourceMode.NONE -> stringResource(R.string.audio_none)
-}
-
-@Composable
-private fun configSummary(config: RecordingConfig, selectedAudio: AudioSourceMode, sdkInt: Int): String {
-    val audio = if (config.audioMode == AudioSourceMode.NONE && selectedAudio != AudioSourceMode.NONE) {
-        stringResource(R.string.audio_none)
-    } else {
-        audioLabel(config.audioMode, sdkInt)
+private fun configSummary(config: RecordingConfig): String {
+    val audio = when {
+        config.systemAudio && config.microphone -> stringResource(R.string.audio_summary_both)
+        config.systemAudio -> stringResource(R.string.audio_summary_system)
+        config.microphone -> stringResource(R.string.audio_summary_microphone)
+        else -> stringResource(R.string.audio_none)
     }
     return "${config.width}×${config.height} · ${stringResource(R.string.frame_rate_value, config.frameRate)} · " +
         "${RecordingFormatter.formatBitrate(config.bitrateBps)} · $audio"
