@@ -38,6 +38,20 @@ class RecordingConfigResolverTest {
     }
 
     @Test
+    fun micNoiseSuppressionSettingPropagatesToConfig() {
+        val enabled = RecordingConfigResolver.resolve(
+            RecordingSettings(microphone = true, micNoiseSuppression = true),
+            1080, 2400, 420, sdkInt = 34,
+        )
+        assertTrue(enabled.micNoiseSuppression)
+        val disabled = RecordingConfigResolver.resolve(
+            RecordingSettings(microphone = true, micNoiseSuppression = false),
+            1080, 2400, 420, sdkInt = 34,
+        )
+        assertFalse(disabled.micNoiseSuppression)
+    }
+
+    @Test
     fun systemAudioFallsBackToOffBelowAndroid10() {
         val settings = RecordingSettings(
             resolution = ResolutionPreset.NATIVE,

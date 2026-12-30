@@ -431,6 +431,7 @@ fun ScreenRecorderRoute(
                                 showMessage(context.getString(R.string.snackbar_rename_done, result.fileName.orEmpty()))
                             }
                         }
+                    onMicNoiseSuppression = viewModel::setMicNoiseSuppression,
                     },
                 )
             }
@@ -546,6 +547,7 @@ private fun HomeContent(
                 }
             }
         }
+    onMicNoiseSuppression: (Boolean) -> Unit,
     }
     val librarySection: @Composable () -> Unit = {
         StaggerReveal(index = 3, modifier = Modifier.fillMaxWidth()) {
@@ -618,6 +620,7 @@ private fun HomeContent(
                     }
                 }
             } else {
+                onMicNoiseSuppression = onMicNoiseSuppression,
                 headerSection()
                 Spacer(Modifier.height(18.dp))
                 heroSection()
@@ -1080,6 +1083,7 @@ private fun SettingsCard(
             Text(
                 text = stringResource(R.string.settings_frame_rate_hint),
                 style = MaterialTheme.typography.bodySmall,
+    onMicNoiseSuppression: (Boolean) -> Unit,
                 color = scheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(6.dp))
@@ -1194,6 +1198,13 @@ private fun SettingsCard(
                 enabled = enabled,
                 haptics = haptics,
                 onSelect = onCountdown,
+            )
+            SettingSwitchRow(
+                title = stringResource(R.string.mic_noise_suppression_title),
+                description = stringResource(R.string.mic_noise_suppression_desc),
+                checked = settings.micNoiseSuppression,
+                enabled = enabled,
+                onCheckedChange = onMicNoiseSuppression,
             )
 
             Spacer(Modifier.height(14.dp))

@@ -20,6 +20,7 @@ class RecordingSettingsCodecTest {
             projectionGuideDismissed = true,
             screenOffPause = false,
             floatingControls = false,
+            micNoiseSuppression = false,
         )
         val stored = RecordingSettingsCodec.encode(settings)
         val decoded = RecordingSettingsCodec.decode { stored[it] }
@@ -54,6 +55,7 @@ class RecordingSettingsCodecTest {
             RecordingSettingsCodec.KEY_PROJECTION_GUIDE_DISMISSED to "maybe",
             RecordingSettingsCodec.KEY_SCREEN_OFF_PAUSE to "enabled",
             RecordingSettingsCodec.KEY_FLOATING_CONTROLS to "off",
+            RecordingSettingsCodec.KEY_MIC_NOISE_SUPPRESSION to "maybe",
         )
         val decoded = RecordingSettingsCodec.decode { bad[it] }
         assertEquals(RecordingSettings(), decoded)
@@ -154,6 +156,7 @@ class RecordingSettingsCodecTest {
                 "projection_guide_dismissed" to "false",
                 "screen_off_pause" to "true",
                 "floating_controls" to "true",
+                "mic_noise_suppression" to "true",
             ),
             RecordingSettingsCodec.encode(RecordingSettings()),
         )
@@ -168,6 +171,7 @@ class RecordingSettingsCodecTest {
                 "projection_guide_dismissed" to "true",
                 "screen_off_pause" to "false",
                 "floating_controls" to "false",
+                "mic_noise_suppression" to "false",
             ),
             RecordingSettingsCodec.encode(
                 RecordingSettings(
@@ -180,6 +184,7 @@ class RecordingSettingsCodecTest {
                     projectionGuideDismissed = true,
                     screenOffPause = false,
                     floatingControls = false,
+                    micNoiseSuppression = false,
                 ),
             ),
         )
@@ -229,8 +234,18 @@ class RecordingSettingsCodecTest {
                 RecordingSettingsCodec.KEY_PROJECTION_GUIDE_DISMISSED,
                 RecordingSettingsCodec.KEY_SCREEN_OFF_PAUSE,
                 RecordingSettingsCodec.KEY_FLOATING_CONTROLS,
+                RecordingSettingsCodec.KEY_MIC_NOISE_SUPPRESSION,
             ),
             asked,
         )
+    }
+
+    @Test
+    fun micNoiseSuppressionDefaultsOnAndPersistsOff() {
+        assertTrue(RecordingSettings().micNoiseSuppression)
+        val stored = mapOf(RecordingSettingsCodec.KEY_MIC_NOISE_SUPPRESSION to "false")
+        assertFalse(RecordingSettingsCodec.decode { stored[it] }.micNoiseSuppression)
+        val invalid = mapOf(RecordingSettingsCodec.KEY_MIC_NOISE_SUPPRESSION to "off")
+        assertTrue(RecordingSettingsCodec.decode { invalid[it] }.micNoiseSuppression)
     }
 }

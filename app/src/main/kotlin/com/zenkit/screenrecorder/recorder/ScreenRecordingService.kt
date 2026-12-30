@@ -129,6 +129,7 @@ class ScreenRecordingService : Service() {
             return
         }
         width = config.width
+            micNoiseSuppression = intent.getBooleanExtra(EXTRA_MIC_NOISE_SUPPRESSION, true),
         height = config.height
         recordingConfig = config
         segmentStartActiveMs = 0L
@@ -1126,6 +1127,7 @@ class ScreenRecordingService : Service() {
                 context.startService(
                     Intent(context, ScreenRecordingService::class.java).setAction(ACTION_TOGGLE_MIC_MUTE),
                 )
+        private const val EXTRA_MIC_NOISE_SUPPRESSION = "extra_mic_noise_suppression"
             }
         }
 
@@ -1138,3 +1140,4 @@ class ScreenRecordingService : Service() {
         }
     }
 }
+                .putExtra(EXTRA_MIC_NOISE_SUPPRESSION, config.micNoiseSuppression)

@@ -127,6 +127,8 @@
     <string name="audio_microphone_title">录制麦克风声音</string>
     <string name="audio_microphone_desc">边录边讲，可与系统声音同时开启</string>
     <string name="audio_summary_both">系统声音 + 麦克风</string>
+    <string name="mic_noise_suppression_title">麦克风降噪</string>
+    <string name="mic_noise_suppression_desc">设备支持时启用噪声抑制与回声消除，让麦克风人声更清晰（是否生效取决于机型）</string>
     <string name="audio_summary_system">系统声音</string>
     <string name="audio_summary_microphone">麦克风</string>
     <string name="screen_off_pause_title">息屏暂停录制</string>

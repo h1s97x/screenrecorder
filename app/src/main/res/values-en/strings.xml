@@ -127,6 +127,8 @@
     <string name="audio_microphone_title">Record microphone</string>
     <string name="audio_microphone_desc">Narrate while recording; can be combined with system audio</string>
     <string name="audio_summary_both">System audio + microphone</string>
+    <string name="mic_noise_suppression_title">Microphone noise reduction</string>
+    <string name="mic_noise_suppression_desc">Uses noise suppression and echo cancellation when supported to make microphone audio clearer (device-dependent)</string>
     <string name="audio_summary_system">System audio</string>
     <string name="audio_summary_microphone">Microphone</string>
     <string name="screen_off_pause_title">Pause when screen is off</string>

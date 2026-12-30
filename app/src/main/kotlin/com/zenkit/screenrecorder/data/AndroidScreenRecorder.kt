@@ -12,6 +12,9 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.NoiseSuppressor
 import android.media.projection.MediaProjection
 import android.os.Build
 import android.view.Surface
@@ -19,6 +22,7 @@ import com.zenkit.screenrecorder.domain.recording.AudioMixer
 import com.zenkit.screenrecorder.domain.recording.EncoderCapabilityPolicy
 import com.zenkit.screenrecorder.domain.recording.EncoderSpecs
 import com.zenkit.screenrecorder.domain.recording.MicMutePolicy
+import com.zenkit.screenrecorder.domain.recording.MicrophoneEffectPolicy
 import com.zenkit.screenrecorder.domain.recording.PauseTimeline
 import com.zenkit.screenrecorder.domain.recording.RecordingConfig
 import com.zenkit.screenrecorder.domain.recording.SystemAudioTogglePolicy
@@ -71,6 +75,8 @@ class AndroidScreenRecorder(
     private var audioEncoder: MediaCodec? = null
     private var systemRecord: AudioRecord? = null
     private var micRecord: AudioRecord? = null
+    private var echoCanceler: AcousticEchoCanceler? = null
+    private var noiseSuppressor: NoiseSuppressor? = null
     private var inputSurface: Surface? = null
     private var muxer: MediaMuxer? = null
     private var videoThread: Thread? = null
@@ -294,6 +300,8 @@ class AndroidScreenRecorder(
             }
             if (sys == null && mic == null) return false
 
+            if (mic != null) enableMicrophoneEffects(mic.audioSessionId)
+
             val created = MediaCodec.createEncoderByType(MIME_AUDIO)
             encoder = created
             val encoderFormat = MediaFormat.createAudioFormat(MIME_AUDIO, audioSpec.sampleRate, audioSpec.channels).apply {
@@ -309,10 +317,12 @@ class AndroidScreenRecorder(
             if (records.any { it.recordingState != AudioRecord.RECORDSTATE_RECORDING }) {
                 runCatching { created.release() }
                 records.forEach { runCatching { it.release() } }
+                releaseMicrophoneEffects()
                 return false
             }
         } catch (_: SecurityException) {
             // 缺少 RECORD_AUDIO 权限：单独标记，保存结果里提示用户去授权
+            releaseMicrophoneEffects()
             runCatching { encoder?.release() }
             runCatching { sys?.release() }
             runCatching { mic?.release() }
@@ -320,6 +330,7 @@ class AndroidScreenRecorder(
             return false
         } catch (_: Throwable) {
             // 音频初始化中途失败：释放已创建的录音与编码器，避免麦克风被长期占用
+            releaseMicrophoneEffects()
             runCatching { encoder?.release() }
             runCatching { sys?.release() }
             runCatching { mic?.release() }
@@ -331,6 +342,39 @@ class AndroidScreenRecorder(
         micRecord = mic
         audioEncoder = encoder
         return true
+    }
+
+    /** 按设置与设备能力为麦克风启用回声消除 / 噪声抑制；任一音效创建或启用失败都静默忽略，不影响录音。 */
+    private fun enableMicrophoneEffects(audioSessionId: Int) {
+        val plan = MicrophoneEffectPolicy.plan(
+            enabled = config.microphone && config.micNoiseSuppression,
+            sessionValid = audioSessionId > 0,
+            echoCancelerAvailable = runCatching { AcousticEchoCanceler.isAvailable() }.getOrDefault(false),
+            noiseSuppressorAvailable = runCatching { NoiseSuppressor.isAvailable() }.getOrDefault(false),
+        )
+        if (plan.echoCanceler) {
+            echoCanceler = runCatching { createEnabledEffect(AcousticEchoCanceler.create(audioSessionId)) }.getOrNull()
+        }
+        if (plan.noiseSuppressor) {
+            noiseSuppressor = runCatching { createEnabledEffect(NoiseSuppressor.create(audioSessionId)) }.getOrNull()
+        }
+    }
+
+    private fun <T : AudioEffect> createEnabledEffect(effect: T?): T? {
+        if (effect == null) return null
+        val enabled = runCatching { effect.enabled = true }.isSuccess
+        if (!enabled) {
+            runCatching { effect.release() }
+            return null
+        }
+        return effect
+    }
+
+    private fun releaseMicrophoneEffects() {
+        runCatching { echoCanceler?.release() }
+        echoCanceler = null
+        runCatching { noiseSuppressor?.release() }
+        noiseSuppressor = null
     }
 
     private fun createVirtualDisplay(projection: MediaProjection) {
@@ -637,6 +681,7 @@ class AndroidScreenRecorder(
         runCatching { audioEncoder?.stop() }
         runCatching { audioEncoder?.release() }
         audioEncoder = null
+        releaseMicrophoneEffects()
         runCatching { systemRecord?.stop() }
         runCatching { systemRecord?.release() }
         systemRecord = null

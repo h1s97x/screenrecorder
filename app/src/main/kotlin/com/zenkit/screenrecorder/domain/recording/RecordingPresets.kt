@@ -121,6 +121,7 @@ data class RecordingConfig(
     val systemAudio: Boolean,
     val microphone: Boolean,
     val densityDpi: Int,
+    val micNoiseSuppression: Boolean = true,
 ) {
     val hasAudio: Boolean get() = systemAudio || microphone
 }
@@ -143,6 +144,7 @@ object RecordingConfigResolver {
             systemAudio = audio.system,
             microphone = audio.microphone,
             densityDpi = densityDpi,
+            micNoiseSuppression = settings.micNoiseSuppression,
         )
     }
 }
