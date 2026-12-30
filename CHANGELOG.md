@@ -4,6 +4,20 @@ All notable changes to ScreenRecorder will be documented in this file.
 
 The format is based on Keep a Changelog.
 
+## [0.0.4] - 2026-12-31
+
+### Added
+
+- 录制中切换清晰度 / 帧率 / 码率：录制或暂停中设置页画质档位可编辑，修改后立即封口当前分段并按新参数启动新分段；清晰度按原始内容尺寸重新换算（支持升档与降档），帧率 / 码率直接应用，音频开关、屏幕密度与麦克风降噪保持不变；选择无变化或参数非法时不触发重建，重建空档期内的连续切换只保留最后一次选择，并在新分段启动后与 Android 14+ 内容尺寸变化合并补做一次重建。新增纯逻辑 `RecordingQualityPolicy` 与 `RecordingQualityPolicyTest` 10 项，服务新增 `ACTION_UPDATE_QUALITY` / `updateQuality` 并维护原始内容尺寸 `sourceWidth / sourceHeight`。
+- 麦克风降噪开关：设置页「声音」分组新增「麦克风降噪」（默认开启，持久化键 `mic_noise_suppression`）；开启录制麦克风时在设备支持的情况下为麦克风音频会话启用系统 `NoiseSuppressor` 与 `AcousticEchoCanceler`，创建或启用失败静默忽略，音频初始化失败与录制结束时释放音效。新增纯逻辑 `MicrophoneEffectPolicy` 与 `MicrophoneEffectPolicyTest` 5 项，`RecordingSettingsCodecTest` 与 `RecordingConfigResolverTest` 各补 1 项。
+
+### Changed
+
+- 设置页录制中提示改为「录制中仅可调整画质」，并在修改清晰度 / 帧率 / 码率时说明将按新参数另存为新的分段（同步英文文案）。
+- 单元测试增至 29 个测试类共 276 项（本轮新增 17 项），`:app:testDebugUnitTest`、`:app:assembleDebug` 与 `:app:ktlintCheck` 通过。
+- 前置摄像头画中画与点击动作可视化仍未实现（方案与限制见 README / TODO）；录制中画质切换产生的分段与旋转 / 内容尺寸变化分段同样各自独立保存，不合并为单文件。
+- README / TODO / `docs/MANUAL_VERIFICATION.md`（新增第 30–31 节）与 `docs/ENGINEERING.md` 同步更新。
+
 ## [0.0.3] - 2026-12-31
 
 ### Added
