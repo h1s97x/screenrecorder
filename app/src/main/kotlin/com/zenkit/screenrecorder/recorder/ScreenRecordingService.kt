@@ -24,6 +24,7 @@ import com.zenkit.screenrecorder.data.AndroidScreenRecorder
 import com.zenkit.screenrecorder.data.ScreenRecorderEngine
 import com.zenkit.screenrecorder.domain.recording.ActiveTimeTracker
 import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
+import com.zenkit.screenrecorder.domain.recording.MicMutePolicy
 import com.zenkit.screenrecorder.domain.recording.RecordingConfig
 import com.zenkit.screenrecorder.domain.recording.RecordingNaming
 import com.zenkit.screenrecorder.domain.recording.RecordingRotation
@@ -66,6 +67,7 @@ class ScreenRecordingService : Service() {
     private var displayListener: DisplayManager.DisplayListener? = null
     private var rebuilding = false
     private var pendingStopAfterRebuild = false
+    private var micMuted = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -74,6 +76,7 @@ class ScreenRecordingService : Service() {
             ACTION_START -> handleStart(intent)
             ACTION_STOP -> stopAndSave()
             ACTION_TOGGLE_PAUSE -> togglePause()
+            ACTION_TOGGLE_MIC_MUTE -> toggleMicMute()
             else -> if (engine == null && !stopping) stopSelf()
         }
         return START_NOT_STICKY
@@ -106,6 +109,7 @@ class ScreenRecordingService : Service() {
         segmentStartActiveMs = 0L
         rebuilding = false
         pendingStopAfterRebuild = false
+        micMuted = false
 
         val fgsType = if (config.audioMode == AudioSourceMode.MICROPHONE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
@@ -117,7 +121,13 @@ class ScreenRecordingService : Service() {
             ServiceCompat.startForeground(
                 this,
                 ScreenRecordingNotifier.ONGOING_ID,
-                ScreenRecordingNotifier.buildOngoing(this, 0L),
+                ScreenRecordingNotifier.buildOngoing(
+                    this,
+                    0L,
+                    paused = false,
+                    micMuteAvailable = MicMutePolicy.supports(config.audioMode),
+                    micMuted = false,
+                ),
                 fgsType,
             )
         } catch (_: Throwable) {
@@ -153,8 +163,14 @@ class ScreenRecordingService : Service() {
         } catch (_: Throwable) {
             runCatching { output.delete() }
             releaseProjection()
+            micMuted = false
             ScreenRecorderController.update {
-                it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L, error = RecordingError.START_FAILED)
+                it.copy(
+                    status = RecordingStatus.IDLE,
+                    elapsedMs = 0L,
+                    error = RecordingError.START_FAILED,
+                    micMuted = false,
+                )
             }
             stopForegroundCompat()
             stopSelf()
@@ -165,11 +181,18 @@ class ScreenRecordingService : Service() {
         tempFile = output
         fileName = RecordingNaming.defaultName(System.currentTimeMillis())
         paused = false
+        micMuted = false
         activeTime.start(SystemClock.elapsedRealtime())
         lastNotifiedSecond = -1L
         acquireWakeLock()
         ScreenRecorderController.update {
-            it.copy(status = RecordingStatus.RECORDING, elapsedMs = 0L, saved = null, error = null)
+            it.copy(
+                status = RecordingStatus.RECORDING,
+                elapsedMs = 0L,
+                saved = null,
+                error = null,
+                micMuted = false,
+            )
         }
         startTicker()
         registerDisplayListener()
@@ -187,7 +210,13 @@ class ScreenRecordingService : Service() {
                 // 暂停期间计时冻结，不重复刷新通知（避免把暂停文案刷回录制文案）
                 if (!paused && second != lastNotifiedSecond) {
                     lastNotifiedSecond = second
-                    ScreenRecordingNotifier.updateOngoing(this@ScreenRecordingService, elapsed, paused = false)
+                    ScreenRecordingNotifier.updateOngoing(
+                        this@ScreenRecordingService,
+                        elapsed,
+                        paused = false,
+                        micMuteAvailable = micMuteAvailable(),
+                        micMuted = micMuted,
+                    )
                 }
                 delay(TICK_INTERVAL_MS)
             }
@@ -210,7 +239,36 @@ class ScreenRecordingService : Service() {
             paused = true
             ScreenRecorderController.update { it.copy(status = RecordingStatus.PAUSED) }
         }
-        ScreenRecordingNotifier.updateOngoing(this, activeTime.elapsedMs(now), paused)
+        ScreenRecordingNotifier.updateOngoing(
+            this,
+            activeTime.elapsedMs(now),
+            paused,
+            micMuteAvailable = micMuteAvailable(),
+            micMuted = micMuted,
+        )
+    }
+
+    private fun micMuteAvailable(): Boolean =
+        MicMutePolicy.supports(recordingConfig?.audioMode ?: AudioSourceMode.NONE)
+
+    private fun toggleMicMute() {
+        if (stopping) return
+        val config = recordingConfig ?: return
+        if (!MicMutePolicy.supports(config.audioMode)) return
+        val next = MicMutePolicy.toggled(micMuted, config.audioMode)
+        micMuted = next
+        engine?.setMicMuted(next)
+        ScreenRecorderController.update { state ->
+            if (isActiveRecording(state.status)) state.copy(micMuted = next) else state
+        }
+        val now = SystemClock.elapsedRealtime()
+        ScreenRecordingNotifier.updateOngoing(
+            this,
+            activeTime.elapsedMs(now),
+            paused,
+            micMuteAvailable = true,
+            micMuted = next,
+        )
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -329,6 +387,7 @@ class ScreenRecordingService : Service() {
             fileName = RecordingNaming.defaultName(System.currentTimeMillis())
             segmentStartActiveMs = activeTime.elapsedMs(SystemClock.elapsedRealtime())
             if (paused) nextEngine.pause()
+            nextEngine.setMicMuted(micMuted)
             startTicker()
             if (pendingStopAfterRebuild) {
                 // 重建期间又收到停止指令：丢弃刚开始的新分段，按已保存的旧分段收尾
@@ -388,6 +447,7 @@ class ScreenRecordingService : Service() {
         val elapsed = activeTime.elapsedMs(SystemClock.elapsedRealtime())
         activeTime.reset()
         paused = false
+        micMuted = false
         recordingConfig = null
         segmentStartActiveMs = 0L
         unregisterDisplayListener()
@@ -399,7 +459,13 @@ class ScreenRecordingService : Service() {
             else -> RecordingError.SAVE_FAILED
         }
         ScreenRecorderController.update {
-            it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L, saved = saved, error = error)
+            it.copy(
+                status = RecordingStatus.IDLE,
+                elapsedMs = 0L,
+                saved = saved,
+                error = error,
+                micMuted = false,
+            )
         }
         stopForegroundCompat()
         stopSelf()
@@ -408,6 +474,7 @@ class ScreenRecordingService : Service() {
     private fun finishRebuildFailure() {
         activeTime.reset()
         paused = false
+        micMuted = false
         recordingConfig = null
         segmentStartActiveMs = 0L
         engine = null
@@ -417,7 +484,12 @@ class ScreenRecordingService : Service() {
         releaseProjection()
         releaseWakeLock()
         ScreenRecorderController.update {
-            it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L, error = RecordingError.RESTART_FAILED)
+            it.copy(
+                status = RecordingStatus.IDLE,
+                elapsedMs = 0L,
+                error = RecordingError.RESTART_FAILED,
+                micMuted = false,
+            )
         }
         stopForegroundCompat()
         stopSelf()
@@ -435,8 +507,11 @@ class ScreenRecordingService : Service() {
             // 没有进行中的录制（重复的停止指令或系统重新投递）：不提示「录制过短 / 保存失败」，仅清理进行中状态
             unregisterDisplayListener()
             recordingConfig = null
+            micMuted = false
             if (ScreenRecorderController.state.value.status != RecordingStatus.IDLE) {
-                ScreenRecorderController.update { it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L) }
+                ScreenRecorderController.update {
+                    it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L, micMuted = false)
+                }
             }
             stopForegroundCompat()
             stopSelf()
@@ -454,7 +529,10 @@ class ScreenRecordingService : Service() {
         val elapsed = activeTime.elapsedMs(SystemClock.elapsedRealtime())
         activeTime.reset()
         paused = false
-        ScreenRecorderController.update { it.copy(status = RecordingStatus.SAVING, elapsedMs = elapsed) }
+        micMuted = false
+        ScreenRecorderController.update {
+            it.copy(status = RecordingStatus.SAVING, elapsedMs = elapsed, micMuted = false)
+        }
 
         scope.launch {
             val (saved, warning) = withContext(Dispatchers.IO) {
@@ -493,13 +571,24 @@ class ScreenRecordingService : Service() {
                     warning = warning,
                 )
                 ScreenRecorderController.update {
-                    it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L, saved = recording, error = null)
+                    it.copy(
+                        status = RecordingStatus.IDLE,
+                        elapsedMs = 0L,
+                        saved = recording,
+                        error = null,
+                        micMuted = false,
+                    )
                 }
                 ScreenRecordingNotifier.showSaved(this@ScreenRecordingService, recording)
             } else {
                 val error = if (elapsed < MIN_VALID_DURATION_MS) RecordingError.TOO_SHORT else RecordingError.SAVE_FAILED
                 ScreenRecorderController.update {
-                    it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L, error = error)
+                    it.copy(
+                        status = RecordingStatus.IDLE,
+                        elapsedMs = 0L,
+                        error = error,
+                        micMuted = false,
+                    )
                 }
             }
             stopForegroundCompat()
@@ -509,8 +598,14 @@ class ScreenRecordingService : Service() {
 
     private fun failStart() {
         unregisterDisplayListener()
+        micMuted = false
         ScreenRecorderController.update {
-            it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L, error = RecordingError.START_FAILED)
+            it.copy(
+                status = RecordingStatus.IDLE,
+                elapsedMs = 0L,
+                error = RecordingError.START_FAILED,
+                micMuted = false,
+            )
         }
         stopForegroundCompat()
         stopSelf()
@@ -543,10 +638,13 @@ class ScreenRecordingService : Service() {
                 }
             }
             runCatching { file?.delete() }
-            ScreenRecorderController.update { it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L) }
+            ScreenRecorderController.update {
+                it.copy(status = RecordingStatus.IDLE, elapsedMs = 0L, micMuted = false)
+            }
         }
         activeTime.reset()
         paused = false
+        micMuted = false
         releaseProjection()
         releaseWakeLock()
         scope.cancel()
@@ -587,6 +685,7 @@ class ScreenRecordingService : Service() {
         const val ACTION_START = "com.zenkit.screenrecorder.action.START"
         const val ACTION_STOP = "com.zenkit.screenrecorder.action.STOP"
         const val ACTION_TOGGLE_PAUSE = "com.zenkit.screenrecorder.action.TOGGLE_PAUSE"
+        const val ACTION_TOGGLE_MIC_MUTE = "com.zenkit.screenrecorder.action.TOGGLE_MIC_MUTE"
         private const val EXTRA_RESULT_CODE = "extra_result_code"
         private const val EXTRA_RESULT_DATA = "extra_result_data"
         private const val EXTRA_WIDTH = "extra_width"
@@ -632,6 +731,14 @@ class ScreenRecordingService : Service() {
             runCatching {
                 context.startService(
                     Intent(context, ScreenRecordingService::class.java).setAction(ACTION_TOGGLE_PAUSE),
+                )
+            }
+        }
+
+        fun toggleMicMute(context: Context) {
+            runCatching {
+                context.startService(
+                    Intent(context, ScreenRecordingService::class.java).setAction(ACTION_TOGGLE_MIC_MUTE),
                 )
             }
         }

@@ -28,6 +28,7 @@ class ScreenRecorderControllerTest {
         assertEquals(0L, state.elapsedMs)
         assertNull(state.saved)
         assertNull(state.error)
+        assertFalse(state.micMuted)
     }
 
     @Test
@@ -149,6 +150,24 @@ class ScreenRecorderControllerTest {
         assertEquals(4_200L, state.elapsedMs)
         assertEquals(paused, state.saved)
         assertEquals(RecordingError.SAVE_FAILED, state.error)
+    }
+
+    @Test
+    fun micMutedTracksToggleAndIsIndependentOfPause() {
+        ScreenRecorderController.update {
+            it.copy(status = RecordingStatus.RECORDING, elapsedMs = 1_500L, micMuted = true)
+        }
+        val muted = ScreenRecorderController.state.value
+        assertEquals(RecordingStatus.RECORDING, muted.status)
+        assertEquals(1_500L, muted.elapsedMs)
+        assertTrue(muted.micMuted)
+
+        ScreenRecorderController.update {
+            it.copy(status = RecordingStatus.PAUSED, micMuted = false)
+        }
+        val restored = ScreenRecorderController.state.value
+        assertEquals(RecordingStatus.PAUSED, restored.status)
+        assertFalse(restored.micMuted)
     }
 
     @Test

@@ -34,6 +34,7 @@ data class ScreenRecorderUiState(
     val elapsedMs: Long = 0L,
     val saved: SavedRecording? = null,
     val error: RecordingError? = null,
+    val micMuted: Boolean = false,
 )
 
 /** 外部入口（桌面快捷方式 / 桌面小组件 / 快捷设置磁贴）是否应自动进入录屏流程：仅空闲且没有进行中的倒计时。 */

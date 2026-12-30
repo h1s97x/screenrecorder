@@ -85,6 +85,7 @@ import com.zenkit.screenrecorder.domain.recording.Countdown
 import com.zenkit.screenrecorder.domain.recording.CountdownPreset
 import com.zenkit.screenrecorder.domain.recording.FrameRatePreset
 import com.zenkit.screenrecorder.domain.recording.LibraryRecording
+import com.zenkit.screenrecorder.domain.recording.MicMutePolicy
 import com.zenkit.screenrecorder.domain.recording.RecordingConfig
 import com.zenkit.screenrecorder.domain.recording.RecordingConfigResolver
 import com.zenkit.screenrecorder.domain.recording.RecordingFormatter
@@ -282,6 +283,10 @@ fun ScreenRecorderRoute(
         haptics.tick()
         ScreenRecordingService.togglePause(context.applicationContext)
     }
+    val onMicMuteClick: () -> Unit = {
+        haptics.tick()
+        ScreenRecordingService.toggleMicMute(context.applicationContext)
+    }
     // 桌面快捷方式 / 磁贴入口：打开「我的录屏」或自动走一遍「开始录屏」
     LaunchedEffect(launchAction) {
         when (launchAction) {
@@ -345,6 +350,7 @@ fun ScreenRecorderRoute(
                     lastSaved = lastSaved,
                     onPrimaryClick = onPrimaryClick,
                     onPauseClick = onPauseClick,
+                    onMicMuteClick = onMicMuteClick,
                     onOpenLibrary = {
                         haptics.tick()
                         pageName = AppPage.LIBRARY.name
@@ -451,6 +457,7 @@ private fun HomeContent(
     lastSaved: SavedRecording?,
     onPrimaryClick: () -> Unit,
     onPauseClick: () -> Unit,
+    onMicMuteClick: () -> Unit,
     onOpenLibrary: () -> Unit,
     onShareSaved: (SavedRecording) -> Unit,
     onDismissSaved: () -> Unit,
@@ -474,6 +481,9 @@ private fun HomeContent(
                 configSummary = configSummary(config, settings.audioMode, sdkInt),
                 onPrimaryClick = onPrimaryClick,
                 onPauseClick = onPauseClick,
+                micMuteAvailable = MicMutePolicy.supports(config.audioMode),
+                micMuted = state.micMuted,
+                onMicMuteClick = onMicMuteClick,
             )
         }
     }
@@ -630,6 +640,9 @@ private fun HeroCard(
     configSummary: String,
     onPrimaryClick: () -> Unit,
     onPauseClick: () -> Unit,
+    micMuteAvailable: Boolean,
+    micMuted: Boolean,
+    onMicMuteClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val accent = recordingAccent()
@@ -756,6 +769,23 @@ private fun HeroCard(
                         contentColor = scheme.onSurface,
                     )
                     Spacer(Modifier.width(20.dp))
+                    if (micMuteAvailable) {
+                        val micMuteLabel = if (micMuted) {
+                            stringResource(R.string.action_unmute_mic)
+                        } else {
+                            stringResource(R.string.action_mute_mic)
+                        }
+                        CircleActionButton(
+                            icon = if (micMuted) AppIcon.MUTE else AppIcon.MIC,
+                            contentDescription = micMuteLabel,
+                            onClick = onMicMuteClick,
+                            size = 56.dp,
+                            iconSize = 22.dp,
+                            containerColor = if (micMuted) accent else scheme.surfaceContainerHigh,
+                            contentColor = if (micMuted) Color.White else scheme.onSurface,
+                        )
+                        Spacer(Modifier.width(20.dp))
+                    }
                 }
                 CircleActionButton(
                     icon = if (active) AppIcon.STOP else AppIcon.RECORD,
