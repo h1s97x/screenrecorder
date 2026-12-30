@@ -2,7 +2,6 @@ package com.zenkit.screenrecorder.recorder
 
 import android.content.IntentSender
 import com.zenkit.screenrecorder.data.RecordingLibraryAdmin
-import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
 import com.zenkit.screenrecorder.domain.recording.BitratePreset
 import com.zenkit.screenrecorder.domain.recording.CountdownPreset
 import com.zenkit.screenrecorder.domain.recording.FrameRatePreset
@@ -60,37 +59,43 @@ class RecorderViewModelTest {
 
     @Test
     fun initPersistsNormalizedSettingsOnOldSdk() {
-        val repository = FakeSettingsRepository(RecordingSettings(audioMode = AudioSourceMode.SYSTEM))
+        val repository = FakeSettingsRepository(RecordingSettings(systemAudio = true, microphone = true))
 
         val viewModel = RecorderViewModel(repository, FakeLibrary(), sdkInt = 28)
 
-        assertEquals(AudioSourceMode.NONE, viewModel.settings.value.audioMode)
+        assertFalse(viewModel.settings.value.systemAudio)
+        assertTrue(viewModel.settings.value.microphone)
         assertEquals(1, repository.saved.size)
-        assertEquals(AudioSourceMode.NONE, repository.saved.single().audioMode)
+        assertFalse(repository.saved.single().systemAudio)
+        assertTrue(repository.saved.single().microphone)
     }
 
     @Test
-    fun initKeepsSupportedAudioModes() {
-        val systemRepo = FakeSettingsRepository(RecordingSettings(audioMode = AudioSourceMode.SYSTEM))
+    fun initKeepsSupportedSettings() {
+        val systemRepo = FakeSettingsRepository(RecordingSettings(systemAudio = true, microphone = false))
         val systemVm = RecorderViewModel(systemRepo, FakeLibrary(), sdkInt = 29)
-        assertEquals(AudioSourceMode.SYSTEM, systemVm.settings.value.audioMode)
+        assertTrue(systemVm.settings.value.systemAudio)
         assertEquals(systemRepo.stored, systemRepo.saved.single())
 
-        val micRepo = FakeSettingsRepository(RecordingSettings(audioMode = AudioSourceMode.MICROPHONE))
+        val micRepo = FakeSettingsRepository(RecordingSettings(systemAudio = false, microphone = true))
         val micVm = RecorderViewModel(micRepo, FakeLibrary(), sdkInt = 28)
-        assertEquals(AudioSourceMode.MICROPHONE, micVm.settings.value.audioMode)
+        assertTrue(micVm.settings.value.microphone)
+        assertFalse(micVm.settings.value.systemAudio)
     }
 
     @Test
     fun settersUpdateSettingsAndPersist() {
-        val repository = FakeSettingsRepository(RecordingSettings(audioMode = AudioSourceMode.NONE))
+        val repository = FakeSettingsRepository(RecordingSettings(systemAudio = false, microphone = false))
         val viewModel = RecorderViewModel(repository, FakeLibrary(), sdkInt = 30)
 
         viewModel.setResolution(ResolutionPreset.P720)
         viewModel.setFrameRate(FrameRatePreset.F60)
         viewModel.setBitrate(BitratePreset.HIGH)
-        assertEquals(AudioSourceMode.NONE, viewModel.settings.value.audioMode)
-        viewModel.setAudioMode(AudioSourceMode.MICROPHONE)
+        assertFalse(viewModel.settings.value.systemAudio)
+        viewModel.setSystemAudio(true)
+        viewModel.setMicrophone(true)
+        viewModel.setScreenOffPause(false)
+        viewModel.setFloatingControls(false)
         viewModel.setCountdown(CountdownPreset.TEN)
         viewModel.dismissProjectionGuide()
 
@@ -98,12 +103,15 @@ class RecorderViewModelTest {
         assertEquals(ResolutionPreset.P720, settings.resolution)
         assertEquals(FrameRatePreset.F60, settings.frameRate)
         assertEquals(BitratePreset.HIGH, settings.bitrate)
-        assertEquals(AudioSourceMode.MICROPHONE, settings.audioMode)
+        assertTrue(settings.systemAudio)
+        assertTrue(settings.microphone)
+        assertFalse(settings.screenOffPause)
+        assertFalse(settings.floatingControls)
         assertEquals(CountdownPreset.TEN, settings.countdown)
         assertTrue(settings.projectionGuideDismissed)
         assertEquals(settings, repository.saved.last())
         assertEquals(settings, repository.stored)
-        assertEquals(7, repository.saved.size)
+        assertEquals(10, repository.saved.size)
     }
 
     @Test

@@ -5,8 +5,7 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zenkit.screenrecorder.data.RecordingLibraryAdmin
-import com.zenkit.screenrecorder.domain.recording.AudioModePolicy
-import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
+import com.zenkit.screenrecorder.domain.recording.AudioSourcePolicy
 import com.zenkit.screenrecorder.domain.recording.BitratePreset
 import com.zenkit.screenrecorder.domain.recording.CountdownPreset
 import com.zenkit.screenrecorder.domain.recording.FrameRatePreset
@@ -56,7 +55,7 @@ class RecorderViewModel(
     private var libraryJob: Job? = null
 
     init {
-        // 低版本系统上把不可用的「系统内录」落到「静音」
+        // 低版本系统上把不可用的「系统声音」开关落到关闭，麦克风开关保持原样
         settingsRepository.save(_settings.value)
     }
 
@@ -128,7 +127,13 @@ class RecorderViewModel(
 
     fun setBitrate(preset: BitratePreset) = update { it.copy(bitrate = preset) }
 
-    fun setAudioMode(mode: AudioSourceMode) = update { it.copy(audioMode = mode) }
+    fun setSystemAudio(enabled: Boolean) = update { it.copy(systemAudio = enabled) }
+
+    fun setMicrophone(enabled: Boolean) = update { it.copy(microphone = enabled) }
+
+    fun setScreenOffPause(enabled: Boolean) = update { it.copy(screenOffPause = enabled) }
+
+    fun setFloatingControls(enabled: Boolean) = update { it.copy(floatingControls = enabled) }
 
     fun setCountdown(preset: CountdownPreset) = update { it.copy(countdown = preset) }
 
@@ -145,8 +150,8 @@ class RecorderViewModel(
     }
 
     private fun normalize(settings: RecordingSettings, sdkInt: Int): RecordingSettings =
-        if (!AudioModePolicy.isSupported(settings.audioMode, sdkInt)) {
-            settings.copy(audioMode = AudioSourceMode.NONE)
+        if (settings.systemAudio && !AudioSourcePolicy.isSystemSupported(sdkInt)) {
+            settings.copy(systemAudio = false)
         } else {
             settings
         }

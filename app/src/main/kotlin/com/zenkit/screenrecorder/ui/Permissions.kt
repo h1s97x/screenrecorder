@@ -32,8 +32,10 @@ class RecorderPermissions(
     val microphonePermanentlyDenied: Boolean,
     val notificationPermanentlyDenied: Boolean,
     val storagePermanentlyDenied: Boolean,
+    val overlayGranted: Boolean,
     val requestPermissions: (List<String>) -> Unit,
     val openSettings: () -> Unit,
+    val requestOverlayPermission: () -> Unit,
 )
 
 /**
@@ -58,6 +60,8 @@ fun rememberRecorderPermissions(): RecorderPermissions {
     var microphone by remember { mutableStateOf(granted(Manifest.permission.RECORD_AUDIO)) }
     var notification by remember { mutableStateOf(!needsNotification || granted(Manifest.permission.POST_NOTIFICATIONS)) }
     var storage by remember { mutableStateOf(!needsStorage || granted(Manifest.permission.WRITE_EXTERNAL_STORAGE)) }
+    fun overlayAllowed(): Boolean = Settings.canDrawOverlays(context)
+    var overlay by remember { mutableStateOf(overlayAllowed()) }
     var requested by remember {
         mutableStateOf(requestPrefs.getStringSet(KEY_REQUESTED_PERMISSIONS, null)?.toSet().orEmpty())
     }
@@ -66,6 +70,7 @@ fun rememberRecorderPermissions(): RecorderPermissions {
         microphone = granted(Manifest.permission.RECORD_AUDIO)
         notification = !needsNotification || granted(Manifest.permission.POST_NOTIFICATIONS)
         storage = !needsStorage || granted(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        overlay = overlayAllowed()
     }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -101,12 +106,20 @@ fun rememberRecorderPermissions(): RecorderPermissions {
         microphonePermanentlyDenied = permanentlyDenied(Manifest.permission.RECORD_AUDIO, microphone),
         notificationPermanentlyDenied = permanentlyDenied(Manifest.permission.POST_NOTIFICATIONS, notification),
         storagePermanentlyDenied = permanentlyDenied(Manifest.permission.WRITE_EXTERNAL_STORAGE, storage),
+        overlayGranted = overlay,
         requestPermissions = { permissions ->
             if (permissions.isNotEmpty()) launcher.launch(permissions.toTypedArray())
         },
         openSettings = {
             val intent = Intent(
                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+        },
+        requestOverlayPermission = {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.fromParts("package", context.packageName, null),
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(intent) }
