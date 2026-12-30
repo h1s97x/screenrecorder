@@ -57,6 +57,13 @@
     <string name="library_action_play">Play</string>
     <string name="library_action_rename">Rename</string>
     <string name="library_action_delete">Delete</string>
+    <string name="library_action_trim">Trim</string>
+    <string name="trim_title">Trim recording</string>
+    <string name="trim_result_duration">Trimmed duration %1$s</string>
+    <string name="trim_note">Saves as a new recording and keeps the original unchanged. The start is aligned to the nearest keyframe (no re-encoding, so it is not frame-accurate).</string>
+    <string name="trim_confirm">Save copy</string>
+    <string name="snackbar_trim_done">Trimmed copy saved: %1$s</string>
+    <string name="snackbar_trim_failed">Trim failed. Please try again.</string>
     <string name="library_action_start">Start recording</string>
     <string name="library_back">Back</string>
     <string name="library_refresh">Refresh</string>

@@ -86,6 +86,7 @@ import com.zenkit.screenrecorder.domain.recording.RecordingLibraryGrouper
 import com.zenkit.screenrecorder.domain.recording.RecordingRename
 import com.zenkit.screenrecorder.domain.recording.RecordingSection
 import com.zenkit.screenrecorder.domain.recording.RenameValidation
+import com.zenkit.screenrecorder.domain.recording.VideoTrimPolicy
 import com.zenkit.screenrecorder.recorder.LibraryUiState
 import com.zenkit.screenrecorder.ui.theme.RecorderCardShape
 import com.zenkit.screenrecorder.ui.theme.RecorderLargeShape
@@ -111,6 +112,7 @@ fun LibraryScreen(
     onShare: (LibraryRecording) -> Unit,
     onRename: (LibraryRecording, String) -> Unit,
     onDelete: (List<LibraryRecording>) -> Unit,
+    onTrim: (LibraryRecording, Long, Long) -> Unit,
     onKeywordChange: (String) -> Unit,
     onSortChange: (LibrarySortOrder) -> Unit,
     modifier: Modifier = Modifier,
@@ -123,6 +125,7 @@ fun LibraryScreen(
     var renameTarget by remember { mutableStateOf<LibraryRecording?>(null) }
     var renameInput by remember { mutableStateOf("") }
     var playerTarget by remember { mutableStateOf<LibraryRecording?>(null) }
+    var trimTarget by remember { mutableStateOf<LibraryRecording?>(null) }
     val query = state.query
     val visibleItems = remember(state.items, query) { LibraryQueryPolicy.apply(state.items, query) }
 
@@ -252,6 +255,7 @@ fun LibraryScreen(
                             renameTarget = recording
                         },
                         onDelete = { recording -> pendingConfirm = listOf(recording) },
+                        onTrim = { recording -> trimTarget = recording },
                         onToggle = { id -> selection = selection.toggle(id) },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -418,6 +422,18 @@ fun LibraryScreen(
                         color = palette.muted,
                     )
                 }
+            },
+        )
+    }
+
+    val trimming = trimTarget
+    if (trimming != null) {
+        TrimDialog(
+            recording = trimming,
+            onDismiss = { trimTarget = null },
+            onConfirm = { startMs, endMs ->
+                trimTarget = null
+                onTrim(trimming, startMs, endMs)
             },
         )
     }
@@ -763,6 +779,7 @@ private fun LibraryList(
     onShare: (LibraryRecording) -> Unit,
     onRename: (LibraryRecording) -> Unit,
     onDelete: (LibraryRecording) -> Unit,
+    onTrim: (LibraryRecording) -> Unit,
     onToggle: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -817,6 +834,7 @@ private fun LibraryList(
                         onShare = { onShare(item) },
                         onRename = { onRename(item) },
                         onDelete = { onDelete(item) },
+                        onTrim = { onTrim(item) },
                     )
                 }
             }
@@ -858,6 +876,7 @@ private fun LibraryRow(
     onShare: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onTrim: () -> Unit,
 ) {
     val palette = recorderPalette
     val interaction = remember { MutableInteractionSource() }
@@ -933,6 +952,14 @@ private fun LibraryRow(
                         primary = false,
                         onClick = onRename,
                     )
+                    if (recording.durationMs >= VideoTrimPolicy.MIN_DURATION_MS) {
+                        RowActionPill(
+                            text = stringResource(R.string.library_action_trim),
+                            icon = AppIcon.TRIM,
+                            primary = false,
+                            onClick = onTrim,
+                        )
+                    }
                     RowActionPill(
                         text = stringResource(R.string.library_action_delete),
                         icon = AppIcon.DELETE,

@@ -31,6 +31,9 @@ interface RecordingLibraryAdmin {
 
     /** 把指定录屏重命名为 [newFileName]（不含路径的纯文件名）；目标已存在或系统拒绝时返回 false。 */
     suspend fun rename(record: LibraryRecording, newFileName: String): Boolean
+
+    /** 裁剪指定录屏的 [startMs]–[endMs] 区间并另存为 [newFileName] 副本，返回实际保存的文件名；失败返回 null。 */
+    suspend fun trim(record: LibraryRecording, startMs: Long, endMs: Long, newFileName: String): String?
 }
 
 /**
@@ -98,6 +101,9 @@ class MediaStoreRecordingLibrary(private val context: Context) : RecordingLibrar
             moved
         }
     }
+
+    override suspend fun trim(record: LibraryRecording, startMs: Long, endMs: Long, newFileName: String): String? =
+        AndroidVideoTrimmer(context).trim(record.id, newFileName, startMs, endMs)
 
     private fun deleteOne(record: LibraryRecording): Boolean {
         val uri = Uri.parse(record.id)

@@ -59,6 +59,13 @@
     <string name="library_action_play">播放</string>
     <string name="library_action_rename">重命名</string>
     <string name="library_action_delete">删除</string>
+    <string name="library_action_trim">裁剪</string>
+    <string name="trim_title">裁剪录屏</string>
+    <string name="trim_result_duration">裁剪后时长 %1$s</string>
+    <string name="trim_note">将另存为新录屏，原录屏保持不变；画面起点会对齐到最近的关键帧（不重新编码，无法精确到帧）</string>
+    <string name="trim_confirm">保存副本</string>
+    <string name="snackbar_trim_done">已保存裁剪副本：%1$s</string>
+    <string name="snackbar_trim_failed">裁剪失败，请重试</string>
     <string name="library_action_start">开始录屏</string>
     <string name="library_back">返回</string>
     <string name="library_refresh">刷新</string>

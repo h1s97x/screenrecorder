@@ -479,6 +479,15 @@ fun ScreenRecorderRoute(
                             }
                         }
                     },
+                    onTrim = { recording, startMs, endMs ->
+                        viewModel.trimRecording(recording, startMs, endMs) { result ->
+                            if (result.failed) {
+                                showMessage(context.getString(R.string.snackbar_trim_failed))
+                            } else {
+                                showMessage(context.getString(R.string.snackbar_trim_done, result.fileName.orEmpty()))
+                            }
+                        }
+                    },
                     onKeywordChange = viewModel::setLibraryKeyword,
                     onSortChange = viewModel::setLibrarySort,
                 )

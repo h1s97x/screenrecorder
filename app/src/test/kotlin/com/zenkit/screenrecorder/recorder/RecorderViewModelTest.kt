@@ -11,6 +11,7 @@ import com.zenkit.screenrecorder.domain.recording.LibraryLoadResult
 import com.zenkit.screenrecorder.domain.recording.LibraryRecording
 import com.zenkit.screenrecorder.domain.recording.LibraryRenameResult
 import com.zenkit.screenrecorder.domain.recording.LibrarySortOrder
+import com.zenkit.screenrecorder.domain.recording.LibraryTrimResult
 import com.zenkit.screenrecorder.domain.recording.RecordingLibrary
 import com.zenkit.screenrecorder.domain.recording.RecordingSettings
 import com.zenkit.screenrecorder.domain.recording.RecordingSettingsRepository
@@ -397,6 +398,96 @@ class RecorderViewModelTest {
         assertEquals(LibrarySortOrder.NEWEST, viewModel.library.value.sortOrder)
     }
 
+    @Test
+    fun trimRecordingRejectsInvalidRangeSynchronously() = runTest(dispatcher) {
+        val admin = FakeLibrary()
+        val viewModel = RecorderViewModel(FakeSettingsRepository(RecordingSettings()), admin, sdkInt = 30)
+
+        val results = mutableListOf<LibraryTrimResult>()
+        viewModel.trimRecording(record("1", "a.mp4"), 1_000L, 1_500L) { results += it }
+        advanceUntilIdle()
+
+        assertEquals(listOf(LibraryTrimResult(failed = true)), results)
+        assertTrue(admin.trims.isEmpty())
+        assertEquals(0, admin.loadCalls)
+    }
+
+    @Test
+    fun trimRecordingRejectsUnknownDurationSynchronously() = runTest(dispatcher) {
+        val admin = FakeLibrary()
+        val viewModel = RecorderViewModel(FakeSettingsRepository(RecordingSettings()), admin, sdkInt = 30)
+        val legacy = LibraryRecording(id = "u", fileName = "legacy.mp4", sizeBytes = 10L, durationMs = 0L, savedAtMs = 1L)
+
+        val results = mutableListOf<LibraryTrimResult>()
+        viewModel.trimRecording(legacy, 0L, 1_000L) { results += it }
+        advanceUntilIdle()
+
+        assertEquals(listOf(LibraryTrimResult(failed = true)), results)
+        assertTrue(admin.trims.isEmpty())
+    }
+
+    @Test
+    fun trimRecordingSavesCopyWithUniqueNameAndRefreshes() = runTest(dispatcher) {
+        val source = record("1", "a.mp4")
+        val existing = record("2", "a_裁剪.mp4")
+        val admin = FakeLibrary(loadResult = LibraryLoadResult(items = listOf(source, existing)))
+        val viewModel = RecorderViewModel(FakeSettingsRepository(RecordingSettings()), admin, sdkInt = 30)
+        viewModel.refreshLibrary()
+        advanceUntilIdle()
+
+        val results = mutableListOf<LibraryTrimResult>()
+        viewModel.trimRecording(source, 1_000L, 4_000L) { results += it }
+        advanceUntilIdle()
+
+        assertEquals(listOf(TrimCall("1", 1_000L, 4_000L, "a_裁剪 (2).mp4")), admin.trims)
+        assertEquals(listOf(LibraryTrimResult(fileName = "a_裁剪 (2).mp4")), results)
+        assertEquals(2, admin.loadCalls)
+    }
+
+    @Test
+    fun trimRecordingReportsFailureWhenAdminReturnsNull() = runTest(dispatcher) {
+        val admin = FakeLibrary(trimReturnsNull = true)
+        val viewModel = RecorderViewModel(FakeSettingsRepository(RecordingSettings()), admin, sdkInt = 30)
+
+        val results = mutableListOf<LibraryTrimResult>()
+        viewModel.trimRecording(record("1", "a.mp4"), 1_000L, 4_000L) { results += it }
+        advanceUntilIdle()
+
+        assertEquals(1, admin.trims.size)
+        assertEquals(listOf(LibraryTrimResult(failed = true)), results)
+        assertEquals(0, admin.loadCalls)
+    }
+
+    @Test
+    fun trimRecordingMapsExceptionToFailure() = runTest(dispatcher) {
+        val admin = FakeLibrary(trimFailure = IllegalStateException("boom"))
+        val viewModel = RecorderViewModel(FakeSettingsRepository(RecordingSettings()), admin, sdkInt = 30)
+
+        val results = mutableListOf<LibraryTrimResult>()
+        viewModel.trimRecording(record("1", "a.mp4"), 1_000L, 4_000L) { results += it }
+        advanceUntilIdle()
+
+        assertEquals(listOf(LibraryTrimResult(failed = true)), results)
+    }
+
+    @Test
+    fun trimRecordingWithoutAdminFails() = runTest(dispatcher) {
+        val viewModel = RecorderViewModel(FakeSettingsRepository(RecordingSettings()), PlainLibrary(), sdkInt = 30)
+
+        val results = mutableListOf<LibraryTrimResult>()
+        viewModel.trimRecording(record("1", "a.mp4"), 1_000L, 4_000L) { results += it }
+        advanceUntilIdle()
+
+        assertEquals(listOf(LibraryTrimResult(failed = true)), results)
+    }
+
+    private data class TrimCall(
+        val id: String,
+        val startMs: Long,
+        val endMs: Long,
+        val newFileName: String,
+    )
+
     private class FakeSettingsRepository(
         initial: RecordingSettings,
     ) : RecordingSettingsRepository {
@@ -423,12 +514,16 @@ class RecorderViewModelTest {
         var deleteFailure: Throwable? = null,
         var renameResult: Boolean = true,
         var renameFailure: Throwable? = null,
+        var trimResult: String? = null,
+        var trimReturnsNull: Boolean = false,
+        var trimFailure: Throwable? = null,
         var confirmation: IntentSender? = null,
     ) : RecordingLibrary, RecordingLibraryAdmin {
         var loadCalls = 0
         var confirmationRequests = 0
         val deleted = mutableListOf<List<LibraryRecording>>()
         val renames = mutableListOf<Pair<String, String>>()
+        val trims = mutableListOf<TrimCall>()
 
         override suspend fun load(): LibraryLoadResult {
             loadCalls++
@@ -452,6 +547,18 @@ class RecorderViewModelTest {
             renames += record.id to newFileName
             renameFailure?.let { throw it }
             return renameResult
+        }
+
+        override suspend fun trim(
+            record: LibraryRecording,
+            startMs: Long,
+            endMs: Long,
+            newFileName: String,
+        ): String? {
+            trims += TrimCall(record.id, startMs, endMs, newFileName)
+            trimFailure?.let { throw it }
+            if (trimReturnsNull) return null
+            return trimResult ?: newFileName
         }
     }
 }

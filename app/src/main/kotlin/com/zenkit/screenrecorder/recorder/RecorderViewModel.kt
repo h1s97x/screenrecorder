@@ -16,6 +16,7 @@ import com.zenkit.screenrecorder.domain.recording.LibraryQuery
 import com.zenkit.screenrecorder.domain.recording.LibraryRecording
 import com.zenkit.screenrecorder.domain.recording.LibraryRenameResult
 import com.zenkit.screenrecorder.domain.recording.LibrarySortOrder
+import com.zenkit.screenrecorder.domain.recording.LibraryTrimResult
 import com.zenkit.screenrecorder.domain.recording.RecordingLibrary
 import com.zenkit.screenrecorder.domain.recording.RecordingNaming
 import com.zenkit.screenrecorder.domain.recording.RecordingRename
@@ -23,6 +24,8 @@ import com.zenkit.screenrecorder.domain.recording.RecordingSettings
 import com.zenkit.screenrecorder.domain.recording.RecordingSettingsRepository
 import com.zenkit.screenrecorder.domain.recording.RenameValidation
 import com.zenkit.screenrecorder.domain.recording.ResolutionPreset
+import com.zenkit.screenrecorder.domain.recording.TrimValidation
+import com.zenkit.screenrecorder.domain.recording.VideoTrimPolicy
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -124,6 +127,35 @@ class RecorderViewModel(
             } ?: false
             if (ok) refreshLibrary()
             onResult(if (ok) LibraryRenameResult(fileName = unique) else LibraryRenameResult(failed = true))
+        }
+    }
+
+    /** 裁剪录屏 [startMs]–[endMs] 区间并另存副本（原录屏不变）；校验通过后异步执行并刷新列表。 */
+    fun trimRecording(
+        record: LibraryRecording,
+        startMs: Long,
+        endMs: Long,
+        onResult: (LibraryTrimResult) -> Unit,
+    ) {
+        if (VideoTrimPolicy.validate(record.durationMs, startMs, endMs) != TrimValidation.OK) {
+            onResult(LibraryTrimResult(failed = true))
+            return
+        }
+        viewModelScope.launch {
+            val desired = VideoTrimPolicy.outputFileName(record.fileName)
+            val taken = _library.value.items.map { it.fileName }.toSet()
+            val unique = RecordingNaming.uniqueName(desired) { it in taken }
+            val savedName = runLibraryTask(onError = { null }) {
+                (recordingLibrary as? RecordingLibraryAdmin)?.trim(record, startMs, endMs, unique)
+            }
+            if (savedName != null) refreshLibrary()
+            onResult(
+                if (savedName != null) {
+                    LibraryTrimResult(fileName = savedName)
+                } else {
+                    LibraryTrimResult(failed = true)
+                },
+            )
         }
     }
 
