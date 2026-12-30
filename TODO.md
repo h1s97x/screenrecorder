@@ -4,6 +4,9 @@
 
 ## 已完成
 
+- [x] 录制中切换清晰度 / 帧率 / 码率：新增纯逻辑 `RecordingQualityPolicy`（`RecordingQuality` / `targetConfig`），按原始内容尺寸（`sourceWidth / sourceHeight`）以新清晰度档位重新 `VideoSizeCalculator.resolve` 换算输出尺寸（可升档也可降档），叠加新帧率 / 码率并保留音频开关、屏幕密度与麦克风降噪；选择无变化、参数非法、重建中或停止中返回 null。服务新增 `ACTION_UPDATE_QUALITY` 与 `ScreenRecordingService.updateQuality(...)`，设置页清晰度 / 帧率 / 码率在录制与暂停中可编辑并立即通知服务复用分段重建 `startSegmentRebuild`；重建期间收到的新选择暂存为 `pendingQuality`（只保留最后一次），新分段启动后与 pending resize 合并补做一次重建；`sourceWidth / sourceHeight` 在启动（首页经 `ProjectionGrant` 传入屏幕尺寸）、`onCapturedContentResize` 与屏幕旋转互换时维护；重建失败 / 停止 / 销毁路径清理暂存。新增 `RecordingQualityPolicyTest` 10 项。
+- [x] 麦克风降噪开关：新增纯逻辑 `MicrophoneEffectPolicy`（开关、有效音频会话、回声消除 / 噪声抑制可用性 → 启用计划）；设置新增 `micNoiseSuppression`（默认开，键 `mic_noise_suppression`）并由 `RecordingConfigResolver` 透传到 `RecordingConfig`；服务经 `EXTRA_MIC_NOISE_SUPPRESSION` 传递；`AndroidScreenRecorder` 在麦克风 `AudioRecord` 创建后为其音频会话创建并启用 `NoiseSuppressor` / `AcousticEchoCanceler`（任一创建或启用失败静默忽略，不影响录音），音频初始化失败与 `cleanup()` 释放音效；设置页「声音」分组麦克风开关下新增「麦克风降噪」开关。新增 `MicrophoneEffectPolicyTest` 5 项，`RecordingSettingsCodecTest` / `RecordingConfigResolverTest` 各补 1 项。
+- [x] 单元测试增至 29 个测试类共 276 项（本轮新增 `RecordingQualityPolicyTest` 10 项、`MicrophoneEffectPolicyTest` 5 项，`RecordingSettingsCodecTest` 与 `RecordingConfigResolverTest` 各补 1 项；此前 27 类 259 项），`:app:testDebugUnitTest`、`:app:assembleDebug` 与 `:app:ktlintCheck` 通过。
 - [x] 视频编码器能力预检与自动降档：新增纯逻辑 `EncoderCapabilityPolicy`（`VideoEncoderCapability` / `VideoAdjustment` / `EncoderFitResult`）与 `AndroidVideoEncoderCapability`（读取 `MediaCodecInfo.VideoCapabilities` 的宽高、最大尺寸、宽高对齐、帧率与码率范围，并以 `areSizeAndRateSupported` 校验组合）；`AndroidScreenRecorder` 启动视频编码器前先探测当前设备 H.264 编码器能力，未请求降档时保持原参数不变，超限时按「等比缩小并向下对齐 → 降帧率（60→30→24→15）→ 仍不支持则每轮缩至 0.75 对齐取整」寻找可支持组合，码率夹在编码器支持范围内；编码器接口新增 `videoAdjustments` 记录本次降档项（尺寸 / 帧率 / 码率）。新增 `VideoEncoderCapabilityTest` 8 项。
 - [x] 保存结果警示细化：`SavedRecording` 由单个 `warning` 字段改为 `warnings` 列表，新增 `savedWarningsFor` 汇总音频警示与 `RecordingWarning.VIDEO_ADJUSTED`（画质被编码器自动降档）；音轨失败原因细分为三档——`AudioCaptureOutcome.FAILED_PERMISSION`（初始化 / 启动抛 `SecurityException`）显示「未授予录音权限」、`FAILED_START` 显示「声音通道未能启动或被占用」、`ENDED_EARLY` 显示「录制中途声音中断」，首页保存卡片按原因展示对应中英文警示条。更新 `RecordingWarningTest`（11 项）与 `ScreenRecorderControllerTest`。
 - [x] Android 14+ 单个应用录制内容尺寸变化适配：新增纯逻辑 `CaptureResizePolicy`（重建中 / 停止中、尺寸无效或换算结果与当前一致时返回 null，否则按新内容尺寸与当前清晰度档位生成目标 `RecordingConfig` 并保留帧率 / 码率 / 音频 / 密度）；服务注册 `MediaProjection.Callback.onCapturedContentResize`（校验当前投影并忽略滞后回调），尺寸变化时复用通用分段重建 `startSegmentRebuild(nextConfig)`（原 `startRotationRebuild` 泛化，屏幕方向监听改传 `RecordingRotation.rotate` 后的配置）；重建期间收到的新尺寸暂存并在新分段启动后补做一次校正，停止 / 失败 / 销毁路径清理暂存；`ScreenRecordingService.start` 新增 `resolution` 参数（`EXTRA_RESOLUTION`）由首页在授权通过时连同 `ProjectionGrant` 传入。新增 `CaptureResizePolicyTest` 8 项。
@@ -49,8 +52,8 @@
 - **系统内录受应用限制**：声明禁止截屏的应用（`FLAG_SECURE`、DRM 音频）可能黑屏或无声，这是 Android 平台限制，无法绕过。
 - **音频失败降级为无声（已区分原因提示）**：音频轨初始化或运行失败时自动降级为仅视频以保证录屏不中断；保存结果警示条区分「缺少录音权限（`SecurityException`）」「声音通道未能启动或被占用 / 音源不支持」「录制中途声音中断」三类；设备占用与音源不支持由系统 API 无法进一步区分，统一归为第二类。
 - **Android 9 及以下录屏库信息受限**：列表条目通过旧版目录扫描获得，不显示缩略图（占位图标）且时长恒为 0，仅显示文件名与大小；目录内所有 `.mp4` 均会列出（不再要求 `录屏_` 前缀）。
-- **无声音预设细化**：系统声音仅采集 `USAGE_MEDIA` / `USAGE_GAME` / `USAGE_UNKNOWN`，不含通话、无障碍等音频；麦克风直接 `AudioRecord` 采集，双路同时开启时按左右声道加法混合并限幅，未配置回声消除 / 噪声抑制。
-- **旋转 / 内容尺寸变化分段保存（不合并）**：录制中旋转屏幕或被录内容尺寸变化（Android 14+ `onCapturedContentResize`）会封口当前分段并按新尺寸重建编码器，前后各保存为独立 MP4 文件，不合并为单个文件；不足 1 秒的旧分段会被丢弃；重建期间收到停止指令会等旧分段保存完再收尾（新分段若刚启动会被丢弃）；重建期间收到的新尺寸在下一分段启动后补做校正；新分段启动失败时保留已保存分段并提示「旋转后重新开始录制失败」。整屏旋转时 `DisplayListener` 与 `onCapturedContentResize` 可能先后触发，已用重建状态与目标尺寸比对去重，但两者时序（含单应用内容方向与屏幕方向不一致的场景）需真机确认。
+- **无声音预设细化**：系统声音仅采集 `USAGE_MEDIA` / `USAGE_GAME` / `USAGE_UNKNOWN`，不含通话、无障碍等音频；麦克风直接 `AudioRecord` 采集，双路同时开启时按左右声道加法混合并限幅；系统声音轨不做降噪，麦克风可选「麦克风降噪」（默认开，调用系统 `NoiseSuppressor` / `AcousticEchoCanceler`，可用性与实际效果取决于机型，创建 / 启用失败静默忽略）。
+- **旋转 / 内容尺寸变化 / 画质切换分段保存（不合并）**：录制中旋转屏幕、被录内容尺寸变化（Android 14+ `onCapturedContentResize`）或在设置页切换清晰度 / 帧率 / 码率时，会封口当前分段并按新尺寸或新参数重建编码器，前后各保存为独立 MP4 文件，不合并为单个文件；不足 1 秒的旧分段会被丢弃；重建期间收到停止指令会等旧分段保存完再收尾（新分段若刚启动会被丢弃）；重建期间收到的新尺寸 / 新画质选择在新分段启动后合并补做一次重建（连续切换只保留最后一次选择）；新分段启动失败时保留已保存分段并提示「旋转后重新开始录制失败」。整屏旋转时 `DisplayListener` 与 `onCapturedContentResize` 可能先后触发，已用重建状态与目标尺寸比对去重，但两者时序（含单应用内容方向与屏幕方向不一致的场景）及画质切换与旋转 / 尺寸变化的叠加时序需真机确认。
 - **录制中只能静音 / 恢复已开启的声源**：系统声音与麦克风在开始录制时决定是否采集；录制中的浮窗 / 首页开关只对已开启的声源生效（将对应 PCM 置零后继续送入 AAC 编码器，保持时间线连续），未开启的声源不能中途加入；静音期间仍占用对应录音通道，不释放给其他应用。通知栏受系统 3 按钮限制只提供单个声音静音按钮（优先系统声音、未开启时回退麦克风），两路同时开启时需在浮窗 / 首页分别切换。
 - **控制浮窗依赖悬浮窗权限与 ROM**：`TYPE_APPLICATION_OVERLAY` 需要用户授予 `SYSTEM_ALERT_WINDOW`，未授权时浮窗不显示、仅保留通知栏控制；`FLAG_SECURE` 能否让浮窗从成片中消失取决于厂商对 MediaProjection 的处理，需真机确认。
 - **录屏隐私保护的系统限制**：第三方 MediaProjection 只能录制整屏（或 Android 14+ 单个应用），会一并录入状态栏、通知、控制中心与其他应用内容，无法隐藏；本应用只通过 `FLAG_SECURE` 尝试排除自己的浮窗，并在设置页说明该限制。
@@ -72,6 +75,8 @@
 - 「我的录屏」页面全流程：入口跳转与返回、加载骨架屏、空态与「开始录屏」、错误重试、按日分组列表、缩略图加载与内存缓存、点击卡片与胶囊按钮调用系统播放器、分享面板跳转、保存新录屏后自动刷新。
 - 音频降级警示条在真实无声录制时的三种文案展示：未授予录音权限（拒绝权限后开始录制）、声音通道被占用 / 音源不支持、录制中途声音中断。
 - 编码器能力预检与自动降档：低端机或高分辨率 + 高帧率组合下启动后实际录制尺寸 / 帧率 / 码率回退到编码器支持范围内且能正常录制，保存卡片出现「画质已自动调整」警示条；编码器能力齐全的设备上所选参数保持原样、不出现警示条。
+- 录制中切换画质：录制 / 暂停中修改清晰度（升档与降档）、帧率、码率后旧分段自动保存并按新参数启动新分段、成片尺寸与所选档位一致无拉伸、无变化档位不产生多余分段、重建空档期连续切换只按最后一次选择补做一次重建、与旋转 / Android 14+ 内容尺寸变化叠加的时序、重建期间停止保存的行为、新分段启动失败时保留已保存分段并提示。
+- 麦克风降噪：设置页开关显示与持久化、开启 / 关闭降噪后的实际听感差异（噪声抑制与回声消除是否生效取决于机型）、仅系统声音或双路同开时不受影响、不支持设备静默回退、暂停 / 旋转 / 画质切换重建后新分段仍按设置生效、停止后音效释放不占用麦克风。
 - Android 14+ 单个应用录制的 `onCapturedContentResize` 重建：被选应用窗口缩放 / 旋转后自动保存旧分段并按新内容尺寸启动新分段、方向与比例正确无拉伸黑边、清晰度档位仍按短边缩放、重建期间继续缩放或点击停止的表现，以及整屏旋转时 `DisplayListener` 与尺寸回调同时触发是否只重建一次。
 - 画质降档警示条在真实降档录制后的展示。
 - 倒计时时长档位切换与遮罩实际显示时长（含新增的 0 秒关闭档位：授权后直接开始录制、无倒计时遮罩、设置持久化与旧版本设置兼容）；「我的录屏」管理模式、多选 / 全选、删除确认弹窗、Android 11+ 系统删除确认与旧版文件删除的实际表现。
@@ -104,7 +109,7 @@
 
 ## 功能空白（未做）
 
-- 录制中不可切换清晰度 / 帧率 / 码率；声音只能在开始时已开启的声源间静音 / 恢复，不能中途新增声源；暂停 / 继续与双路声音静音已支持（见「已完成」）。
+- 录制中已可切换清晰度 / 帧率 / 码率（按新参数分段重建，不合并分段，见「已完成」）；声音只能在开始时已开启的声源间静音 / 恢复，不能中途新增声源；暂停 / 继续与双路声音静音已支持（见「已完成」）。
 - 录制控制浮窗已支持（见「已完成」）；仍无触摸指示 / 点击动作可视化（需 `AccessibilityService` 授权后自绘触摸点）、前置摄像头画中画（需 `CAMERA` 权限、`FOREGROUND_SERVICE_CAMERA` 与 OpenGL ES 合成到编码器输入 Surface，可行方案见降级项）、系统级隐藏通知 / 状态栏的隐私保护（第三方 MediaProjection 无法实现）。
 - 「我的录屏」支持应用内播放（含 1x / 1.5x / 2x 倍速）、系统播放器打开、分享、重命名、单条删除与多选批量删除；无剪辑 / 裁剪 / 转 GIF / 压缩。
 - 分享依赖系统分享面板与 `FileProvider` / MediaStore Uri，未做直传或社交平台 SDK 集成。
