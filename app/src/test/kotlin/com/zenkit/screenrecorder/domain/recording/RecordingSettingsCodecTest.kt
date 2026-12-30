@@ -21,6 +21,7 @@ class RecordingSettingsCodecTest {
             screenOffPause = false,
             floatingControls = false,
             micNoiseSuppression = false,
+            interruptionPause = false,
         )
         val stored = RecordingSettingsCodec.encode(settings)
         val decoded = RecordingSettingsCodec.decode { stored[it] }
@@ -56,6 +57,7 @@ class RecordingSettingsCodecTest {
             RecordingSettingsCodec.KEY_SCREEN_OFF_PAUSE to "enabled",
             RecordingSettingsCodec.KEY_FLOATING_CONTROLS to "off",
             RecordingSettingsCodec.KEY_MIC_NOISE_SUPPRESSION to "maybe",
+            RecordingSettingsCodec.KEY_INTERRUPTION_PAUSE to "on",
         )
         val decoded = RecordingSettingsCodec.decode { bad[it] }
         assertEquals(RecordingSettings(), decoded)
@@ -157,6 +159,7 @@ class RecordingSettingsCodecTest {
                 "screen_off_pause" to "true",
                 "floating_controls" to "true",
                 "mic_noise_suppression" to "true",
+                "interruption_pause" to "true",
             ),
             RecordingSettingsCodec.encode(RecordingSettings()),
         )
@@ -172,6 +175,7 @@ class RecordingSettingsCodecTest {
                 "screen_off_pause" to "false",
                 "floating_controls" to "false",
                 "mic_noise_suppression" to "false",
+                "interruption_pause" to "false",
             ),
             RecordingSettingsCodec.encode(
                 RecordingSettings(
@@ -185,6 +189,7 @@ class RecordingSettingsCodecTest {
                     screenOffPause = false,
                     floatingControls = false,
                     micNoiseSuppression = false,
+                    interruptionPause = false,
                 ),
             ),
         )
@@ -235,9 +240,19 @@ class RecordingSettingsCodecTest {
                 RecordingSettingsCodec.KEY_SCREEN_OFF_PAUSE,
                 RecordingSettingsCodec.KEY_FLOATING_CONTROLS,
                 RecordingSettingsCodec.KEY_MIC_NOISE_SUPPRESSION,
+                RecordingSettingsCodec.KEY_INTERRUPTION_PAUSE,
             ),
             asked,
         )
+    }
+
+    @Test
+    fun interruptionPauseDefaultsOnAndPersistsOff() {
+        assertTrue(RecordingSettings().interruptionPause)
+        val stored = mapOf(RecordingSettingsCodec.KEY_INTERRUPTION_PAUSE to "false")
+        assertFalse(RecordingSettingsCodec.decode { stored[it] }.interruptionPause)
+        val invalid = mapOf(RecordingSettingsCodec.KEY_INTERRUPTION_PAUSE to "on")
+        assertTrue(RecordingSettingsCodec.decode { invalid[it] }.interruptionPause)
     }
 
     @Test

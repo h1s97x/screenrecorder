@@ -9,6 +9,8 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.hardware.display.DisplayManager
+import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -25,6 +27,8 @@ import com.zenkit.screenrecorder.ScreenRecorderApplication
 import com.zenkit.screenrecorder.data.AndroidScreenRecorder
 import com.zenkit.screenrecorder.data.ScreenRecorderEngine
 import com.zenkit.screenrecorder.domain.recording.ActiveTimeTracker
+import com.zenkit.screenrecorder.domain.recording.AudioInterruptionPolicy
+import com.zenkit.screenrecorder.domain.recording.AudioInterruptionReason
 import com.zenkit.screenrecorder.domain.recording.CaptureResizePolicy
 import com.zenkit.screenrecorder.domain.recording.MicMutePolicy
 import com.zenkit.screenrecorder.domain.recording.ProjectionLifecyclePolicy
@@ -93,6 +97,11 @@ class ScreenRecordingService : Service() {
     private var screenOffPaused = false
     private var screenOffSinceMs = 0L
     private var screenReceiver: BroadcastReceiver? = null
+    private var interruptionPauseEnabled = true
+    private var pausedByInterruption: AudioInterruptionReason? = null
+    private var micSilenced = false
+    private var noisyReceiver: BroadcastReceiver? = null
+    private var audioRecordingCallback: AudioManager.AudioRecordingCallback? = null
     private var overlay: RecordingOverlayWindow? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -153,6 +162,9 @@ class ScreenRecordingService : Service() {
         screenOffSinceMs = 0L
         screenOffPauseEnabled = intent.getBooleanExtra(EXTRA_SCREEN_OFF_PAUSE, true)
         floatingControlsEnabled = intent.getBooleanExtra(EXTRA_FLOATING_CONTROLS, true)
+        interruptionPauseEnabled = intent.getBooleanExtra(EXTRA_INTERRUPTION_PAUSE, true)
+        pausedByInterruption = null
+        micSilenced = false
 
         val fgsType = if (config.microphone) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
@@ -265,6 +277,7 @@ class ScreenRecordingService : Service() {
         startTicker()
         registerDisplayListener()
         registerScreenReceiver()
+        registerInterruptionListeners()
         if (floatingControlsEnabled) {
             val window = RecordingOverlayWindow(
                 context = this,
@@ -312,6 +325,7 @@ class ScreenRecordingService : Service() {
             activeTime.resume(now)
             currentEngine.resume()
             paused = false
+            pausedByInterruption = null
             screenOffPaused = false
             screenOffSinceMs = 0L
             lastNotifiedSecond = -1L
@@ -320,6 +334,7 @@ class ScreenRecordingService : Service() {
             activeTime.pause(now)
             currentEngine.pause()
             paused = true
+            pausedByInterruption = null
             screenOffPaused = false
             screenOffSinceMs = 0L
             ScreenRecorderController.update { it.copy(status = RecordingStatus.PAUSED) }
@@ -486,6 +501,7 @@ class ScreenRecordingService : Service() {
         activeTime.pause(now)
         engine?.pause()
         paused = true
+        pausedByInterruption = null
         screenOffPaused = true
         screenOffSinceMs = now
         ScreenRecorderController.update { it.copy(status = RecordingStatus.PAUSED) }
@@ -499,6 +515,105 @@ class ScreenRecordingService : Service() {
         activeTime.resume(now)
         engine?.resume()
         paused = false
+        pausedByInterruption = null
+        screenOffPaused = false
+        screenOffSinceMs = 0L
+        lastNotifiedSecond = -1L
+        ScreenRecorderController.update { it.copy(status = RecordingStatus.RECORDING) }
+        refreshNotificationAndOverlay(now)
+    }
+
+    private fun registerInterruptionListeners() {
+        if (noisyReceiver == null) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                        handleInterruption(AudioInterruptionReason.AUDIO_BECOMING_NOISY)
+                    }
+                }
+            }
+            val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+            runCatching {
+                ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            }.onSuccess { noisyReceiver = receiver }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && audioRecordingCallback == null) {
+            val manager = getSystemService(AudioManager::class.java) ?: return
+            val callback = object : AudioManager.AudioRecordingCallback() {
+                override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+                    handleRecordingConfigurations(configs)
+                }
+            }
+            runCatching {
+                manager.registerAudioRecordingCallback(callback, Handler(Looper.getMainLooper()))
+            }.onSuccess { audioRecordingCallback = callback }
+        }
+    }
+
+    private fun unregisterInterruptionListeners() {
+        val receiver = noisyReceiver
+        noisyReceiver = null
+        if (receiver != null) runCatching { unregisterReceiver(receiver) }
+        val callback = audioRecordingCallback
+        audioRecordingCallback = null
+        if (callback != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { getSystemService(AudioManager::class.java)?.unregisterAudioRecordingCallback(callback) }
+        }
+        micSilenced = false
+        pausedByInterruption = null
+    }
+
+    /** Android 10+ 录音配置回调：本应用录音被系统静音（来电 / 其他应用占用麦克风）时自动暂停，解除后自动继续。 */
+    private fun handleRecordingConfigurations(configs: List<AudioRecordingConfiguration>) {
+        if (stopping || rebuilding || engine == null) return
+        val silenced = configs.any {
+            it.isClientSilenced && it.clientAudioSource == android.media.MediaRecorder.AudioSource.MIC
+        }
+        if (silenced == micSilenced) return
+        micSilenced = silenced
+        if (silenced) {
+            handleInterruption(AudioInterruptionReason.MICROPHONE_SILENCED)
+        } else {
+            handleMicUnsilenced()
+        }
+    }
+
+    private fun handleInterruption(reason: AudioInterruptionReason) {
+        if (stopping || rebuilding || engine == null) return
+        val config = recordingConfig ?: return
+        val allowed = AudioInterruptionPolicy.shouldPause(
+            reason = reason,
+            enabled = interruptionPauseEnabled,
+            recording = true,
+            alreadyPaused = paused,
+            hasAudio = config.hasAudio,
+            microphone = config.microphone,
+        )
+        if (!allowed) return
+        val now = SystemClock.elapsedRealtime()
+        activeTime.pause(now)
+        engine?.pause()
+        paused = true
+        pausedByInterruption = reason
+        screenOffPaused = false
+        screenOffSinceMs = 0L
+        ScreenRecorderController.update { it.copy(status = RecordingStatus.PAUSED) }
+        refreshNotificationAndOverlay(now)
+    }
+
+    private fun handleMicUnsilenced() {
+        if (stopping || rebuilding || engine == null) return
+        val allowed = AudioInterruptionPolicy.shouldResumeOnMicUnsilenced(
+            enabled = interruptionPauseEnabled,
+            paused = paused,
+            pausedBy = pausedByInterruption,
+        )
+        if (!allowed) return
+        val now = SystemClock.elapsedRealtime()
+        activeTime.resume(now)
+        engine?.resume()
+        paused = false
+        pausedByInterruption = null
         screenOffPaused = false
         screenOffSinceMs = 0L
         lastNotifiedSecond = -1L
@@ -1066,9 +1181,10 @@ class ScreenRecordingService : Service() {
         super.onDestroy()
     }
 
-    /** 隐藏浮窗并注销息屏广播：录制结束 / 保存 / 启动失败 / 服务销毁时统一调用。 */
+    /** 隐藏浮窗并注销息屏 / 音频打断监听：录制结束 / 保存 / 启动失败 / 服务销毁时统一调用。 */
     private fun endActivePresentation() {
         unregisterScreenReceiver()
+        unregisterInterruptionListeners()
         val window = overlay
         overlay = null
         window?.hide()
@@ -1129,6 +1245,7 @@ class ScreenRecordingService : Service() {
         private const val EXTRA_MICROPHONE = "extra_microphone"
         private const val EXTRA_MIC_NOISE_SUPPRESSION = "extra_mic_noise_suppression"
         private const val EXTRA_SCREEN_OFF_PAUSE = "extra_screen_off_pause"
+        private const val EXTRA_INTERRUPTION_PAUSE = "extra_interruption_pause"
         private const val EXTRA_FLOATING_CONTROLS = "extra_floating_controls"
         private const val EXTRA_DENSITY_DPI = "extra_density_dpi"
         private const val EXTRA_RESOLUTION = "extra_resolution"
@@ -1144,6 +1261,7 @@ class ScreenRecordingService : Service() {
             config: RecordingConfig,
             screenOffPause: Boolean = true,
             floatingControls: Boolean = true,
+            interruptionPause: Boolean = true,
             resolution: ResolutionPreset = ResolutionPreset.NATIVE,
             sourceWidth: Int = 0,
             sourceHeight: Int = 0,
@@ -1163,6 +1281,7 @@ class ScreenRecordingService : Service() {
                 .putExtra(EXTRA_MIC_NOISE_SUPPRESSION, config.micNoiseSuppression)
                 .putExtra(EXTRA_SCREEN_OFF_PAUSE, screenOffPause)
                 .putExtra(EXTRA_FLOATING_CONTROLS, floatingControls)
+                .putExtra(EXTRA_INTERRUPTION_PAUSE, interruptionPause)
                 .putExtra(EXTRA_DENSITY_DPI, config.densityDpi)
                 .putExtra(EXTRA_RESOLUTION, resolution.key)
             try {

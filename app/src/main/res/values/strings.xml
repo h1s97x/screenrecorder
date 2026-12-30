@@ -134,6 +134,8 @@
     <string name="audio_summary_microphone">麦克风</string>
     <string name="screen_off_pause_title">息屏暂停录制</string>
     <string name="screen_off_pause_desc">熄屏后自动暂停、亮屏自动恢复；息屏超过 6 分钟自动结束并保存</string>
+    <string name="interruption_pause_title">音频打断自动暂停</string>
+    <string name="interruption_pause_desc">录制中麦克风被来电或其他应用占用、或拔出耳机时自动暂停；麦克风恢复后自动继续</string>
     <string name="floating_controls_title">录制控制浮窗</string>
     <string name="floating_controls_desc">录屏时在屏幕顶部显示计时与系统声音、麦克风、暂停、停止按钮</string>
     <string name="outline_marker">%1$s</string>

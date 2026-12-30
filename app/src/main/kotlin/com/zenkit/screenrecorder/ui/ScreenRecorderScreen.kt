@@ -219,6 +219,7 @@ fun ScreenRecorderRoute(
                     grant.config,
                     screenOffPause = settings.screenOffPause,
                     floatingControls = settings.floatingControls,
+                    interruptionPause = settings.interruptionPause,
                     resolution = grant.resolution,
                     sourceWidth = grant.sourceWidth,
                     sourceHeight = grant.sourceHeight,
@@ -434,6 +435,7 @@ fun ScreenRecorderRoute(
                     onMicNoiseSuppression = viewModel::setMicNoiseSuppression,
                     onScreenOffPause = viewModel::setScreenOffPause,
                     onFloatingControls = viewModel::setFloatingControls,
+                    onInterruptionPause = viewModel::setInterruptionPause,
                     onRequestOverlayPermission = permissions.requestOverlayPermission,
                     overlayGranted = permissions.overlayGranted,
                     onCountdown = viewModel::setCountdown,
@@ -503,6 +505,7 @@ fun ScreenRecorderRoute(
                             grant.config,
                             screenOffPause = settings.screenOffPause,
                             floatingControls = settings.floatingControls,
+                            interruptionPause = settings.interruptionPause,
                             resolution = grant.resolution,
                             sourceWidth = grant.sourceWidth,
                             sourceHeight = grant.sourceHeight,
@@ -550,6 +553,7 @@ private fun HomeContent(
     onMicNoiseSuppression: (Boolean) -> Unit,
     onScreenOffPause: (Boolean) -> Unit,
     onFloatingControls: (Boolean) -> Unit,
+    onInterruptionPause: (Boolean) -> Unit,
     onRequestOverlayPermission: () -> Unit,
     overlayGranted: Boolean,
     onCountdown: (CountdownPreset) -> Unit,
@@ -623,6 +627,7 @@ private fun HomeContent(
                 onMicNoiseSuppression = onMicNoiseSuppression,
                 onScreenOffPause = onScreenOffPause,
                 onFloatingControls = onFloatingControls,
+                onInterruptionPause = onInterruptionPause,
                 onCountdown = onCountdown,
             )
         }
@@ -1086,6 +1091,7 @@ private fun SettingsCard(
     onMicNoiseSuppression: (Boolean) -> Unit,
     onScreenOffPause: (Boolean) -> Unit,
     onFloatingControls: (Boolean) -> Unit,
+    onInterruptionPause: (Boolean) -> Unit,
     onCountdown: (CountdownPreset) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -1216,6 +1222,13 @@ private fun SettingsCard(
                 checked = settings.screenOffPause,
                 enabled = enabled,
                 onCheckedChange = onScreenOffPause,
+            )
+            SettingSwitchRow(
+                title = stringResource(R.string.interruption_pause_title),
+                description = stringResource(R.string.interruption_pause_desc),
+                checked = settings.interruptionPause,
+                enabled = enabled,
+                onCheckedChange = onInterruptionPause,
             )
             SettingSwitchRow(
                 title = stringResource(R.string.floating_controls_title),

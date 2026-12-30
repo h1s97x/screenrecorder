@@ -12,6 +12,7 @@ data class RecordingSettings(
     val screenOffPause: Boolean = true,
     val floatingControls: Boolean = true,
     val micNoiseSuppression: Boolean = true,
+    val interruptionPause: Boolean = true,
 )
 
 /** 偏好持久化的键值编解码，和具体的存储实现解耦以便单测。 */
@@ -27,6 +28,7 @@ object RecordingSettingsCodec {
     const val KEY_SCREEN_OFF_PAUSE = "screen_off_pause"
     const val KEY_FLOATING_CONTROLS = "floating_controls"
     const val KEY_MIC_NOISE_SUPPRESSION = "mic_noise_suppression"
+    const val KEY_INTERRUPTION_PAUSE = "interruption_pause"
 
     fun encode(settings: RecordingSettings): Map<String, String> = mapOf(
         KEY_RESOLUTION to settings.resolution.key,
@@ -39,6 +41,7 @@ object RecordingSettingsCodec {
         KEY_SCREEN_OFF_PAUSE to settings.screenOffPause.toString(),
         KEY_FLOATING_CONTROLS to settings.floatingControls.toString(),
         KEY_MIC_NOISE_SUPPRESSION to settings.micNoiseSuppression.toString(),
+        KEY_INTERRUPTION_PAUSE to settings.interruptionPause.toString(),
     )
 
     /** 缺失或非法的值回落到默认档位；旧版只有单一 audio_mode 时迁移为两个独立开关。 */
@@ -61,6 +64,7 @@ object RecordingSettingsCodec {
             screenOffPause = read(KEY_SCREEN_OFF_PAUSE)?.toBooleanStrictOrNull() ?: defaults.screenOffPause,
             floatingControls = read(KEY_FLOATING_CONTROLS)?.toBooleanStrictOrNull() ?: defaults.floatingControls,
             micNoiseSuppression = read(KEY_MIC_NOISE_SUPPRESSION)?.toBooleanStrictOrNull() ?: defaults.micNoiseSuppression,
+            interruptionPause = read(KEY_INTERRUPTION_PAUSE)?.toBooleanStrictOrNull() ?: defaults.interruptionPause,
         )
     }
 }

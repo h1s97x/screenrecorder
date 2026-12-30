@@ -137,6 +137,8 @@ class RecorderViewModel(
 
     fun setMicNoiseSuppression(enabled: Boolean) = update { it.copy(micNoiseSuppression = enabled) }
 
+    fun setInterruptionPause(enabled: Boolean) = update { it.copy(interruptionPause = enabled) }
+
     fun setCountdown(preset: CountdownPreset) = update { it.copy(countdown = preset) }
 
     fun dismissProjectionGuide() = update { it.copy(projectionGuideDismissed = true) }

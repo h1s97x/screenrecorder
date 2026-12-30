@@ -115,6 +115,19 @@ class RecorderViewModelTest {
     }
 
     @Test
+    fun interruptionPauseSetterUpdatesAndPersists() {
+        val repository = FakeSettingsRepository(RecordingSettings())
+        val viewModel = RecorderViewModel(repository, FakeLibrary(), sdkInt = 30)
+
+        assertTrue(viewModel.settings.value.interruptionPause)
+        viewModel.setInterruptionPause(false)
+
+        assertFalse(viewModel.settings.value.interruptionPause)
+        assertFalse(repository.stored.interruptionPause)
+        assertEquals(2, repository.saved.size)
+    }
+
+    @Test
     fun stateReflectsControllerAndConsumesSavedAndError() {
         val viewModel = RecorderViewModel(FakeSettingsRepository(RecordingSettings()), FakeLibrary(), sdkInt = 30)
         assertSame(ScreenRecorderController.state, viewModel.state)

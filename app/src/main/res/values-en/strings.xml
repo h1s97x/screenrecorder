@@ -134,6 +134,8 @@
     <string name="audio_summary_microphone">Microphone</string>
     <string name="screen_off_pause_title">Pause when screen is off</string>
     <string name="screen_off_pause_desc">Pauses when the screen turns off and resumes when it is back on; stops and saves after 6 minutes off</string>
+    <string name="interruption_pause_title">Pause on audio interruption</string>
+    <string name="interruption_pause_desc">Automatically pauses when the microphone is silenced by a call or another app, or when headphones are unplugged; resumes when the microphone is available again</string>
     <string name="floating_controls_title">Floating controls</string>
     <string name="floating_controls_desc">Shows a timer with system audio, microphone, pause and stop buttons at the top of the screen while recording</string>
     <string name="outline_marker">%1$s</string>
