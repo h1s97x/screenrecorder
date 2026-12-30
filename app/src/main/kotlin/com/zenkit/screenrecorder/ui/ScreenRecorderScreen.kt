@@ -479,6 +479,8 @@ fun ScreenRecorderRoute(
                             }
                         }
                     },
+                    onKeywordChange = viewModel::setLibraryKeyword,
+                    onSortChange = viewModel::setLibrarySort,
                 )
             }
         }

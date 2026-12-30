@@ -40,6 +40,17 @@
     <string name="library_loading">正在读取…</string>
     <string name="library_count">共 %1$d 个录屏</string>
     <string name="library_section_count">%1$d 个</string>
+    <string name="library_search_hint">搜索文件名</string>
+    <string name="library_search_count">找到 %1$d / %2$d 个录屏</string>
+    <string name="library_search_empty_title">没有匹配的录屏</string>
+    <string name="library_search_empty_body">没有文件名包含「%1$s」的录屏</string>
+    <string name="library_search_clear">清除搜索</string>
+    <string name="library_section_all">全部录屏</string>
+    <string name="library_sort_newest">最新</string>
+    <string name="library_sort_oldest">最早</string>
+    <string name="library_sort_name">名称</string>
+    <string name="library_sort_size">大小</string>
+    <string name="library_sort_duration">时长</string>
     <string name="library_empty_title">还没有录屏</string>
     <string name="library_empty_body">录下的视频会保存在这里，随时可以回看与分享</string>
     <string name="library_error_title">读取录屏失败</string>

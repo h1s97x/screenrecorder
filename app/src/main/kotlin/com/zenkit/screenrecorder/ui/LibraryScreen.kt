@@ -77,11 +77,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zenkit.screenrecorder.R
+import com.zenkit.screenrecorder.domain.recording.LibraryQueryPolicy
 import com.zenkit.screenrecorder.domain.recording.LibraryRecording
 import com.zenkit.screenrecorder.domain.recording.LibrarySelection
+import com.zenkit.screenrecorder.domain.recording.LibrarySortOrder
 import com.zenkit.screenrecorder.domain.recording.RecordingFormatter
 import com.zenkit.screenrecorder.domain.recording.RecordingLibraryGrouper
 import com.zenkit.screenrecorder.domain.recording.RecordingRename
+import com.zenkit.screenrecorder.domain.recording.RecordingSection
 import com.zenkit.screenrecorder.domain.recording.RenameValidation
 import com.zenkit.screenrecorder.recorder.LibraryUiState
 import com.zenkit.screenrecorder.ui.theme.RecorderCardShape
@@ -108,6 +111,8 @@ fun LibraryScreen(
     onShare: (LibraryRecording) -> Unit,
     onRename: (LibraryRecording, String) -> Unit,
     onDelete: (List<LibraryRecording>) -> Unit,
+    onKeywordChange: (String) -> Unit,
+    onSortChange: (LibrarySortOrder) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = recorderPalette
@@ -118,6 +123,8 @@ fun LibraryScreen(
     var renameTarget by remember { mutableStateOf<LibraryRecording?>(null) }
     var renameInput by remember { mutableStateOf("") }
     var playerTarget by remember { mutableStateOf<LibraryRecording?>(null) }
+    val query = state.query
+    val visibleItems = remember(state.items, query) { LibraryQueryPolicy.apply(state.items, query) }
 
     // 列表刷新后丢弃已不存在的选中项；列表清空时退出管理模式
     LaunchedEffect(state.items) {
@@ -147,22 +154,40 @@ fun LibraryScreen(
                 if (selection.active) {
                     SelectionTopBar(
                         selection = selection,
-                        allSelected = state.items.isNotEmpty() && selection.count == state.items.size,
+                        allSelected = visibleItems.isNotEmpty() && visibleItems.all { it.id in selection.selectedIds },
                         onClose = { selection = selection.exit() },
                         onToggleAll = {
-                            selection = if (state.items.isNotEmpty() && selection.count == state.items.size) {
+                            val allSelected = visibleItems.isNotEmpty() &&
+                                visibleItems.all { it.id in selection.selectedIds }
+                            selection = if (allSelected) {
                                 selection.clearSelected()
                             } else {
-                                selection.selectAll(state.items.map { it.id })
+                                selection.selectAll(visibleItems.map { it.id })
                             }
                         },
                     )
                 } else {
                     LibraryTopBar(
                         state = state,
+                        visibleCount = visibleItems.size,
                         onBack = onBack,
                         onRefresh = onRetry,
                         onManage = { if (state.items.isNotEmpty()) selection = selection.enter() },
+                    )
+                }
+            }
+            if (!selection.active && state.items.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = AdaptiveLayout.LIBRARY_CONTENT_MAX_WIDTH_DP.dp)
+                        .fillMaxWidth(),
+                ) {
+                    LibraryQueryBar(
+                        keyword = state.queryKeyword,
+                        sortOrder = state.sortOrder,
+                        onKeywordChange = onKeywordChange,
+                        onSortChange = onSortChange,
                     )
                 }
             }
@@ -202,8 +227,22 @@ fun LibraryScreen(
                             actionIcon = AppIcon.RECORD,
                         )
                     }
+                    visibleItems.isEmpty() -> Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EmptyState(
+                            icon = AppIcon.SEARCH,
+                            title = stringResource(R.string.library_search_empty_title),
+                            body = stringResource(R.string.library_search_empty_body, state.queryKeyword.trim()),
+                            actionText = stringResource(R.string.library_search_clear),
+                            onAction = { onKeywordChange("") },
+                            actionIcon = AppIcon.CLOSE,
+                        )
+                    }
                     else -> LibraryList(
                         state = state,
+                        visibleItems = visibleItems,
                         selection = selection,
                         columns = columns,
                         onPlay = { recording -> playerTarget = recording },
@@ -229,7 +268,7 @@ fun LibraryScreen(
             DeleteBar(
                 count = selection.count,
                 onDelete = {
-                    pendingConfirm = state.items.filter { it.id in selection.selectedIds }
+                    pendingConfirm = visibleItems.filter { it.id in selection.selectedIds }
                 },
             )
         }
@@ -387,6 +426,7 @@ fun LibraryScreen(
 @Composable
 private fun LibraryTopBar(
     state: LibraryUiState,
+    visibleCount: Int,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onManage: () -> Unit,
@@ -395,6 +435,7 @@ private fun LibraryTopBar(
     val subtitle = when {
         state.loading && state.items.isEmpty() -> stringResource(R.string.library_loading)
         state.error != null && state.items.isEmpty() -> stringResource(R.string.library_error_title)
+        state.query.active -> stringResource(R.string.library_search_count, visibleCount, state.items.size)
         else -> stringResource(R.string.library_count, state.items.size)
     }
     Row(
@@ -449,6 +490,86 @@ private fun LibraryTopBar(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LibraryQueryBar(
+    keyword: String,
+    sortOrder: LibrarySortOrder,
+    onKeywordChange: (String) -> Unit,
+    onSortChange: (LibrarySortOrder) -> Unit,
+) {
+    val palette = recorderPalette
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedTextField(
+            value = keyword,
+            onValueChange = onKeywordChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RecorderPillShape,
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.library_search_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            leadingIcon = {
+                AppIconImage(AppIcon.SEARCH, Modifier.size(18.dp), palette.muted)
+            },
+            trailingIcon = if (keyword.isNotEmpty()) {
+                {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button, onClick = { onKeywordChange("") }),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AppIconImage(AppIcon.CLOSE, Modifier.size(14.dp), palette.muted)
+                    }
+                }
+            } else {
+                null
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = palette.text,
+                unfocusedTextColor = palette.text,
+                focusedContainerColor = palette.surface,
+                unfocusedContainerColor = palette.surface,
+                focusedBorderColor = palette.accent,
+                unfocusedBorderColor = palette.hairline,
+                cursorColor = palette.accent,
+                focusedPlaceholderColor = palette.muted,
+                unfocusedPlaceholderColor = palette.muted,
+            ),
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LibrarySortOrder.entries.forEach { order ->
+                TextPillButton(
+                    text = sortLabel(order),
+                    primary = order == sortOrder,
+                    onClick = { onSortChange(order) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun sortLabel(order: LibrarySortOrder): String = when (order) {
+    LibrarySortOrder.NEWEST -> stringResource(R.string.library_sort_newest)
+    LibrarySortOrder.OLDEST -> stringResource(R.string.library_sort_oldest)
+    LibrarySortOrder.NAME -> stringResource(R.string.library_sort_name)
+    LibrarySortOrder.SIZE -> stringResource(R.string.library_sort_size)
+    LibrarySortOrder.DURATION -> stringResource(R.string.library_sort_duration)
 }
 
 @Composable
@@ -635,6 +756,7 @@ private fun LibrarySkeleton(modifier: Modifier = Modifier) {
 @Composable
 private fun LibraryList(
     state: LibraryUiState,
+    visibleItems: List<LibraryRecording>,
     selection: LibrarySelection,
     columns: Int,
     onPlay: (LibraryRecording) -> Unit,
@@ -644,18 +766,24 @@ private fun LibraryList(
     onToggle: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val nowMs = remember(state.items) { System.currentTimeMillis() }
+    val nowMs = remember(visibleItems) { System.currentTimeMillis() }
     val todayLabel = stringResource(R.string.library_today)
     val yesterdayLabel = stringResource(R.string.library_yesterday)
+    val allLabel = stringResource(R.string.library_section_all)
     val locale = LocalConfiguration.current.locales[0]
-    val sections = remember(state.items, nowMs, todayLabel, yesterdayLabel, locale) {
-        RecordingLibraryGrouper.group(
-            records = state.items,
-            nowMs = nowMs,
-            todayLabel = todayLabel,
-            yesterdayLabel = yesterdayLabel,
-            locale = locale,
-        )
+    val sortOrder = state.sortOrder
+    val sections = remember(visibleItems, sortOrder, nowMs, todayLabel, yesterdayLabel, allLabel, locale) {
+        if (sortOrder == LibrarySortOrder.NEWEST) {
+            RecordingLibraryGrouper.group(
+                records = visibleItems,
+                nowMs = nowMs,
+                todayLabel = todayLabel,
+                yesterdayLabel = yesterdayLabel,
+                locale = locale,
+            )
+        } else {
+            listOf(RecordingSection(title = allLabel, items = visibleItems))
+        }
     }
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),

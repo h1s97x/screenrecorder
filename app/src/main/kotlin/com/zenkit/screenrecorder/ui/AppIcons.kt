@@ -36,6 +36,8 @@ enum class AppIcon {
     REFRESH,
     EDIT,
     DELETE,
+    SEARCH,
+    TRIM,
 }
 
 /** Canvas 手绘图标（24dp 网格），不引入 material-icons-extended。 */
@@ -267,6 +269,20 @@ fun AppIconImage(
                 polyline(6.6f, 7f, 7.5f, 19.6f, 16.5f, 19.6f, 17.4f, 7f)
                 line(10.2f, 10.4f, 10.6f, 16.4f)
                 line(13.8f, 10.4f, 13.4f, 16.4f)
+            }
+
+            AppIcon.SEARCH -> {
+                // 放大镜：镜框圆 + 斜向手柄
+                drawCircle(tint, radius = 6.2f * unit, center = p(10.5f, 10.5f), style = stroke)
+                line(15.2f, 15.2f, 20f, 20f)
+            }
+
+            AppIcon.TRIM -> {
+                // 剪刀：两个指环 + 两条交叉刀刃
+                drawCircle(tint, radius = 3f * unit, center = p(6.5f, 7f), style = stroke)
+                drawCircle(tint, radius = 3f * unit, center = p(6.5f, 17f), style = stroke)
+                line(9.1f, 8.4f, 20f, 16.4f)
+                line(9.1f, 15.6f, 20f, 7.6f)
             }
         }
     }

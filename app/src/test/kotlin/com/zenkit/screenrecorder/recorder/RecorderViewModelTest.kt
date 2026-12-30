@@ -10,6 +10,7 @@ import com.zenkit.screenrecorder.domain.recording.LibraryLoadError
 import com.zenkit.screenrecorder.domain.recording.LibraryLoadResult
 import com.zenkit.screenrecorder.domain.recording.LibraryRecording
 import com.zenkit.screenrecorder.domain.recording.LibraryRenameResult
+import com.zenkit.screenrecorder.domain.recording.LibrarySortOrder
 import com.zenkit.screenrecorder.domain.recording.RecordingLibrary
 import com.zenkit.screenrecorder.domain.recording.RecordingSettings
 import com.zenkit.screenrecorder.domain.recording.RecordingSettingsRepository
@@ -370,6 +371,30 @@ class RecorderViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf(LibraryRenameResult(failed = true)), results)
+    }
+
+    @Test
+    fun libraryQuerySettersUpdateStateAndSurviveRefresh() = runTest(dispatcher) {
+        val library = FakeLibrary(loadResult = LibraryLoadResult(items = listOf(record("1", "a.mp4"))))
+        val viewModel = RecorderViewModel(FakeSettingsRepository(RecordingSettings()), library, sdkInt = 30)
+
+        viewModel.setLibraryKeyword("demo")
+        viewModel.setLibrarySort(LibrarySortOrder.OLDEST)
+        assertEquals("demo", viewModel.library.value.queryKeyword)
+        assertEquals(LibrarySortOrder.OLDEST, viewModel.library.value.sortOrder)
+        assertEquals(LibrarySortOrder.OLDEST, viewModel.library.value.query.sort)
+
+        viewModel.refreshLibrary()
+        advanceUntilIdle()
+
+        assertEquals("demo", viewModel.library.value.queryKeyword)
+        assertEquals(LibrarySortOrder.OLDEST, viewModel.library.value.sortOrder)
+        assertEquals(1, viewModel.library.value.items.size)
+
+        viewModel.setLibraryKeyword("")
+        viewModel.setLibrarySort(LibrarySortOrder.NEWEST)
+        assertEquals("", viewModel.library.value.queryKeyword)
+        assertEquals(LibrarySortOrder.NEWEST, viewModel.library.value.sortOrder)
     }
 
     private class FakeSettingsRepository(

@@ -12,8 +12,10 @@ import com.zenkit.screenrecorder.domain.recording.FrameRatePreset
 import com.zenkit.screenrecorder.domain.recording.LibraryDeleteResult
 import com.zenkit.screenrecorder.domain.recording.LibraryLoadError
 import com.zenkit.screenrecorder.domain.recording.LibraryLoadResult
+import com.zenkit.screenrecorder.domain.recording.LibraryQuery
 import com.zenkit.screenrecorder.domain.recording.LibraryRecording
 import com.zenkit.screenrecorder.domain.recording.LibraryRenameResult
+import com.zenkit.screenrecorder.domain.recording.LibrarySortOrder
 import com.zenkit.screenrecorder.domain.recording.RecordingLibrary
 import com.zenkit.screenrecorder.domain.recording.RecordingNaming
 import com.zenkit.screenrecorder.domain.recording.RecordingRename
@@ -33,7 +35,11 @@ data class LibraryUiState(
     val loaded: Boolean = false,
     val items: List<LibraryRecording> = emptyList(),
     val error: LibraryLoadError? = null,
-)
+    val queryKeyword: String = "",
+    val sortOrder: LibrarySortOrder = LibrarySortOrder.NEWEST,
+) {
+    val query: LibraryQuery get() = LibraryQuery(keyword = queryKeyword, sort = sortOrder)
+}
 
 /** 主界面与录屏库 ViewModel：读取服务状态，维护并持久化录制参数档位，按需刷新录屏列表。 */
 class RecorderViewModel(
@@ -67,7 +73,7 @@ class RecorderViewModel(
             val result = runLibraryTask(onError = { LibraryLoadResult(error = LibraryLoadError.QUERY_FAILED) }) {
                 recordingLibrary.load()
             }
-            _library.value = LibraryUiState(
+            _library.value = _library.value.copy(
                 loading = false,
                 loaded = true,
                 items = result.items,
@@ -119,6 +125,16 @@ class RecorderViewModel(
             if (ok) refreshLibrary()
             onResult(if (ok) LibraryRenameResult(fileName = unique) else LibraryRenameResult(failed = true))
         }
+    }
+
+    /** 更新「我的录屏」搜索关键字（仅前端过滤，不重新读取相册）。 */
+    fun setLibraryKeyword(keyword: String) {
+        _library.value = _library.value.copy(queryKeyword = keyword)
+    }
+
+    /** 更新「我的录屏」排序方式（仅前端排序，不重新读取相册）。 */
+    fun setLibrarySort(sort: LibrarySortOrder) {
+        _library.value = _library.value.copy(sortOrder = sort)
     }
 
     fun setResolution(preset: ResolutionPreset) = update { it.copy(resolution = preset) }
