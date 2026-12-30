@@ -8,6 +8,9 @@ The format is based on Keep a Changelog.
 
 ### Added
 
+- Android 14/15 MediaProjection 生命周期合规：明确「用户授权 → 立即以 `mediaProjection`（及按需 `microphone`）类型启动前台服务并展示录屏通知 → 获取 `MediaProjection` → 创建虚拟屏前注册 `MediaProjection.Callback`」顺序；系统撤销投影（用户从系统状态栏 / 系统界面停止投屏）时按 `ProjectionLifecyclePolicy` 分支把已录内容尽量保存并收尾，手动停止保存中忽略重复回调，无会话时仅清理前台状态；`releaseProjection` 区分系统撤销与主动停止避免重复收尾，`onDestroy` 确保退出前台、移除常驻通知并清理会话标记，旋转重建协程在销毁后不再挂回新引擎；`START_NOT_STICKY` 注明投影令牌不可复用、不自动重建。新增 `ProjectionLifecyclePolicyTest` 5 项。
+- 录制中断后的恢复与状态处理：新增 `RecordingSession` / `RecordingSessionCodec` 与 `SharedPrefsRecordingSessionStore`，服务开始录制与旋转重建成功后持久化进行中会话标记，正常保存 / 启动失败 / 重建失败 / 服务销毁后清除；进程被回收或崩溃后下次冷启动删除未封口缓存视频、取消残留常驻通知，并在首页提示「上次录屏未正常结束，请重新录制」（新增 `RecordingError.INTERRUPTED` 与中英文文案）。新增 `RecordingSessionCodecTest` 5 项。
+- 通知声音按钮按音源选择并同步静音状态：新增 `NotificationAudioTogglePolicy`，系统通知操作区最多 3 个按钮，声音按钮优先指向系统声音、未开启时回退麦克风、两路都关则不显示；文案区分「静音 / 恢复系统音」与「静音 / 恢复麦克风」；服务把两路音源可用 / 静音状态统一传给通知，录制 / 暂停 / 音轨切换后通知与浮窗一致；新增 `cancelOngoing` 供中断恢复清理残留通知。`MicMutePolicyTest` 补充通知音源选择 1 项。
 - 系统声音与麦克风独立开关：设置改为「录制系统声音」（AudioPlaybackCapture，Android 10+）与「录制麦克风声音」两个独立开关，可同时开启；两路 `AudioRecord`（系统立体声 + 麦克风单声道）经 `AudioMixer` 混成一路 48kHz 立体声 AAC 音轨，单路增益叠加并限幅；录制中可在浮窗 / 首页 / 通知分别静音或恢复已开启的声源（静音段写入静音 PCM 保持时间线连续），暂停与旋转重建保持状态；保留旧版 `audio_mode` 读取并迁移为双开关；Android 10 以下自动关闭系统声音开关、麦克风仍独立可用；新增 `AudioMixerTest` 9 项并更新配置 / 设置 / 编码 / 静音 / 旋转 / ViewModel 单测。
 - 息屏暂停 / 亮屏恢复与超时自动结束：设置页「其他」新增「息屏暂停录制」（默认开启）；熄屏时自动暂停（仅非手动暂停时）、亮屏自动恢复（仅恢复由息屏触发的暂停），熄屏暂停持续超过 6 分钟自动停止并保存；服务动态注册 `ACTION_SCREEN_OFF / ACTION_SCREEN_ON` 广播并在计时循环中检查超时；新增 `ScreenOffPolicy` 与 `ScreenOffPolicyTest` 5 项单测。
 - 录制控制浮窗与隐私保护说明：设置页「其他」新增「录制控制浮窗」（默认开启，需「显示在其他应用上层」权限，附授权引导）；录制中在屏幕顶部显示「正在录屏… + 计时」以及系统声音、麦克风、暂停 / 继续、停止四个按钮，按钮状态与可用性随录制实时刷新；浮窗使用 `FLAG_SECURE` 避免自身进入成片（ROM 相关）；设置页新增「录屏隐私保护」说明，如实告知第三方 MediaProjection 无法从成片中隐藏状态栏、通知与其他应用内容。
@@ -30,6 +33,12 @@ The format is based on Keep a Changelog.
 - 倒计时时长可选：录制参数新增「倒计时」档位（3 秒 / 5 秒 / 10 秒，默认 3 秒），持久化到设置并在倒计时遮罩与录制启动前生效；「开始录屏」提示文案改为通用描述。
 - 「我的录屏」多选批量删除：新增管理模式（顶栏「管理」进入，卡片点击勾选、全选 / 取消全选、已选计数、底部「删除所选」按钮与二次确认弹窗）；Android 11+ 通过 `MediaStore.createDeleteRequest` 弹出系统删除确认后执行，Android 10 及以下与旧版目录文件直接删除并触发 `MediaScanner`；删除后自动刷新列表并提示删除数量 / 失败 / 已取消；领域层新增 `LibrarySelection` 与 `LibraryDeleteResult`，单测新增 `LibrarySelectionTest` 5 项。
 - 「我的录屏」重命名：录屏卡片新增「重命名」操作，弹窗内编辑名称（自动补全 `.mp4`、去除重复扩展名、校验空名称 / 超长 / 非法字符，与现有录屏重名时自动追加序号）；Android 10+ 通过 MediaStore 更新 `DISPLAY_NAME`，Android 9 及以下直接重命名文件并触发 `MediaScanner`，完成后刷新列表并提示结果；录屏库查询不再依赖 `录屏_` 前缀，改为按 `Movies/ScreenRecorder` 专用目录识别，重命名后仍可见；领域层新增 `RecordingRename` 与 `LibraryRenameResult`，单测新增 `RecordingRenameTest` 6 项。
+
+### Changed
+
+- 前置摄像头画中画（小窗叠加）本轮仍不实现，但在 README / TODO 写明可行方案与限制：需 `CAMERA` 权限与 `FOREGROUND_SERVICE_CAMERA`，Camera2 取帧 + MediaProjection 屏幕纹理经 OpenGL ES 合成到 MediaCodec 输入 Surface，相机失败回退无小窗；因改动编码输入链路、稳定性风险高且无法在纯代码 / 无真机条件下验证，不牺牲现有录制稳定性。
+- 通知栏声音控制说明对齐实现：两路同开时通知只提供单个声音静音按钮（系统音优先），分别切换两路需在浮窗 / 首页操作；README / TODO / 验收清单同步更新。
+- 单元测试增至 25 个测试类共 238 项（新增 `RecordingSessionCodecTest` 5 项、`ProjectionLifecyclePolicyTest` 5 项，`MicMutePolicyTest` 补充 1 项），`:app:testDebugUnitTest`、`:app:assembleDebug` 与 `:app:ktlintCheck` 通过。
 
 ### Fixed
 
