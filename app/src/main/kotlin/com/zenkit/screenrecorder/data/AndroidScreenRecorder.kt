@@ -17,6 +17,7 @@ import android.os.Build
 import android.view.Surface
 import com.zenkit.screenrecorder.domain.recording.AudioSourceMode
 import com.zenkit.screenrecorder.domain.recording.EncoderSpecs
+import com.zenkit.screenrecorder.domain.recording.MicMutePolicy
 import com.zenkit.screenrecorder.domain.recording.PauseTimeline
 import com.zenkit.screenrecorder.domain.recording.RecordingConfig
 import java.io.File
@@ -37,6 +38,9 @@ interface ScreenRecorderEngine {
 
     /** 恢复录制：与 [pause] 成对调用，未暂停时忽略。 */
     fun resume() {}
+
+    /** 录制中切换麦克风静音；仅麦克风声源生效，静音时将 PCM 置零而不中断录制。 */
+    fun setMicMuted(muted: Boolean) {}
 
     /** 音轨采集结果，供上层在保存结果里提示无声降级；stop 之后仍可读取。 */
     val audioOutcome: AudioCaptureOutcome get() = AudioCaptureOutcome.DISABLED
@@ -70,6 +74,9 @@ class AndroidScreenRecorder(
 
     @Volatile
     private var paused = false
+
+    @Volatile
+    private var micMuted = false
 
     private val pauseLock = Any()
     private val timeline = PauseTimeline()
@@ -166,6 +173,10 @@ class AndroidScreenRecorder(
             timeline.resume(System.nanoTime())
         }
         paused = false
+    }
+
+    override fun setMicMuted(muted: Boolean) {
+        micMuted = MicMutePolicy.effective(muted, config.audioMode)
     }
 
     private fun setupVideoEncoder() {
@@ -364,6 +375,8 @@ class AndroidScreenRecorder(
                         inputEos = true
                     } else if (read > 0) {
                         val aligned = read - (read % bytesPerFrame)
+                        // 麦克风静音期间把 PCM 原地置零后再编码：音频时间戳连续、音画同步
+                        MicMutePolicy.silencePcm(pcm, aligned, micMuted)
                         // 暂停期间读出的 PCM 直接丢弃：不送入编码器，音频帧计数不前进
                         var offset = if (paused) aligned else 0
                         while (offset < aligned && !stopRequested && !paused) {

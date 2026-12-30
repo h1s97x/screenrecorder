@@ -8,6 +8,7 @@ The format is based on Keep a Changelog.
 
 ### Added
 
+- 录制引擎支持麦克风静音：选择麦克风声源时可在录制中一键静音 / 恢复，静音期间读到的 PCM 置零后继续送入 AAC 编码器，保持音频时间戳连续与音画同步且不中断录制；新增 `MicMutePolicy` 与 `MicMutePolicyTest` 6 项单测。
 - 录制中旋转屏幕自动重建编码器：监听屏幕方向变化（`DisplayListener` 与 `onConfigurationChanged`），检测到横竖屏切换后封口并静默保存当前分段，再用同一 MediaProjection 按互换后的宽高启动新分段，避免画面拉伸 / 黑边；旋转前、后各保存为独立 MP4（不合并为单文件），新分段启动失败时保留已保存分段并提示；新增 `RecordingRotation` 与 `RecordingRotationTest` 8 项单测。
 - 支持暂停 / 继续录制：首页主卡片新增「暂停 / 继续」辅助按钮与「已暂停」状态胶囊，通知栏常驻通知新增「暂停 / 继续」操作；暂停期间画面帧与 PCM 丢弃、计时冻结，恢复后成片时间线连续、不含暂停时段；暂停状态同步到桌面小组件与快捷设置磁贴（磁贴 / 小组件点击仍为停止并保存）。
 - 录制引擎支持暂停 / 继续：暂停期间画面帧按时间线丢弃、恢复后扣除暂停时长，音频 PCM 丢弃不推进音频帧，成片时间线连续；新增 `PauseTimeline`（9 项）与 `ActiveTimeTracker`（9 项）单测。
