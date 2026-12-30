@@ -59,6 +59,7 @@ class RecordingSettingsCodecTest {
     fun countdownPresetPersistsAndFallsBack() {
         assertEquals(CountdownPreset.THREE, RecordingSettings().countdown)
         listOf(
+            CountdownPreset.OFF to "0",
             CountdownPreset.THREE to "3",
             CountdownPreset.FIVE to "5",
             CountdownPreset.TEN to "10",
@@ -69,7 +70,8 @@ class RecordingSettingsCodecTest {
             assertEquals(preset.seconds * 1_000L, preset.durationMs)
         }
         assertNull(CountdownPreset.fromKey(null))
-        assertNull(CountdownPreset.fromKey("0"))
+        assertNull(CountdownPreset.fromKey("2"))
+        assertNull(CountdownPreset.fromKey("-1"))
     }
 
     @Test

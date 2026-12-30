@@ -110,6 +110,7 @@
     <string name="settings_audio">声音来源</string>
     <string name="settings_countdown">倒计时</string>
     <string name="countdown_value">%1$d 秒</string>
+    <string name="countdown_off">关闭</string>
     <string name="resolution_native">原始</string>
     <string name="resolution_1080p">1080P</string>
     <string name="resolution_720p">720P</string>

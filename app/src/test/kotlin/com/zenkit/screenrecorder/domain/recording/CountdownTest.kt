@@ -104,10 +104,28 @@ class CountdownTest {
     @Test
     fun durationMatchesPresetMilliseconds() {
         assertEquals(3_000L, Countdown.DEFAULT_DURATION_MS)
+        assertEquals(0L, CountdownPreset.OFF.durationMs)
         assertEquals(3_000L, CountdownPreset.THREE.durationMs)
         assertEquals(5_000L, CountdownPreset.FIVE.durationMs)
         assertEquals(10_000L, CountdownPreset.TEN.durationMs)
         assertEquals(CountdownPreset.THREE.durationMs, Countdown.start(0L).durationMs)
         assertEquals(CountdownPreset.TEN.durationMs, Countdown.start(0L, CountdownPreset.TEN.durationMs).durationMs)
+    }
+
+    @Test
+    fun zeroSecondPresetSkipsCountdownOverlay() {
+        assertEquals("0", CountdownPreset.OFF.key)
+        assertEquals(0, CountdownPreset.OFF.seconds)
+        assertFalse(CountdownPreset.OFF.usesCountdown)
+        assertEquals(
+            listOf(CountdownPreset.OFF, CountdownPreset.THREE, CountdownPreset.FIVE, CountdownPreset.TEN),
+            CountdownPreset.entries,
+        )
+        CountdownPreset.entries.filter { it != CountdownPreset.OFF }.forEach { preset ->
+            assertTrue(preset.usesCountdown, "preset=$preset")
+            assertTrue(preset.seconds > 0, "preset=$preset")
+        }
+        assertEquals(CountdownPreset.OFF, CountdownPreset.fromKey("0"))
+        assertEquals(CountdownPreset.THREE, CountdownPreset.fromKey("3"))
     }
 }

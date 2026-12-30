@@ -190,7 +190,13 @@ fun ScreenRecorderRoute(
     val projectionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
         if (result.resultCode == Activity.RESULT_OK && data != null) {
-            pendingGrant = ProjectionGrant(result.resultCode, data, config, settings.countdown.durationMs)
+            val grant = ProjectionGrant(result.resultCode, data, config, settings.countdown.durationMs)
+            if (grant.countdownMs > 0L) {
+                pendingGrant = grant
+            } else {
+                // 0 秒倒计时段位：授权通过后不显示倒计时遮罩，直接开始录制
+                ScreenRecordingService.start(context.applicationContext, grant.resultCode, grant.data, grant.config)
+            }
         } else {
             showMessage(context.getString(R.string.snackbar_countdown_cancelled))
         }
@@ -986,8 +992,13 @@ private fun SettingsCard(
             SectionLabel(stringResource(R.string.settings_countdown))
             Spacer(Modifier.height(8.dp))
             OptionRow(
-                options = CountdownPreset.entries.map {
-                    ChipOption(it, stringResource(R.string.countdown_value, it.seconds), null)
+                options = CountdownPreset.entries.map { preset ->
+                    val label = if (preset.usesCountdown) {
+                        stringResource(R.string.countdown_value, preset.seconds)
+                    } else {
+                        stringResource(R.string.countdown_off)
+                    }
+                    ChipOption(preset, label, null)
                 },
                 selected = settings.countdown,
                 enabled = enabled,

@@ -44,13 +44,17 @@ enum class AudioSourceMode(val key: String) {
     }
 }
 
-/** 开始录屏前的倒计时时长档位。 */
+/** 开始录屏前的倒计时时长档位；[OFF] 表示投屏授权通过后立即开始录制。 */
 enum class CountdownPreset(val key: String, val seconds: Int) {
+    OFF("0", 0),
     THREE("3", 3),
     FIVE("5", 5),
     TEN("10", 10);
 
     val durationMs: Long get() = seconds * 1_000L
+
+    /** 是否需要显示倒计时遮罩（0 秒档位直接启动录制服务）。 */
+    val usesCountdown: Boolean get() = seconds > 0
 
     companion object {
         fun fromKey(key: String?): CountdownPreset? = entries.firstOrNull { it.key == key }

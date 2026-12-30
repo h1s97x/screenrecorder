@@ -110,6 +110,7 @@
     <string name="settings_audio">Audio source</string>
     <string name="settings_countdown">Countdown</string>
     <string name="countdown_value">%1$d s</string>
+    <string name="countdown_off">Off</string>
     <string name="resolution_native">Original</string>
     <string name="resolution_1080p">1080P</string>
     <string name="resolution_720p">720P</string>
