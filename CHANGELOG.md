@@ -4,6 +4,21 @@ All notable changes to ScreenRecorder will be documented in this file.
 
 The format is based on Keep a Changelog.
 
+## [0.0.3] - 2026-12-31
+
+### Added
+
+- 视频编码器能力预检与自动降档：启动视频编码器前读取设备 H.264 `MediaCodecInfo.VideoCapabilities`（最大宽高、宽高对齐、帧率与码率范围，并用 `areSizeAndRateSupported` 校验组合）；超限时等比缩小并向下对齐宽高、优先降低帧率（60→30→24→15）、仍不支持时逐级缩小尺寸，码率夹取到编码器支持范围；能力满足时保持所选参数不变。新增 `EncoderCapabilityPolicy` / `VideoEncoderCapability` / `AndroidVideoEncoderCapability` 与 `VideoEncoderCapabilityTest` 8 项。
+- 保存结果画质自动降档警示：`SavedRecording` 改为 `warnings` 列表并新增 `RecordingWarning.VIDEO_ADJUSTED`，画质被编码器降档时在已保存卡片显示中英文警示条。
+- 音频失败警示细化：区分缺少录音权限（`AudioCaptureOutcome.FAILED_PERMISSION`，由 `SecurityException` 识别）、声音通道未能启动或被占用 / 音源不支持（`FAILED_START`）、录制中途声音中断（`ENDED_EARLY`），保存卡片分别显示对应中英文警示条；`RecordingWarningTest` 扩至 11 项。
+- Android 14+ 单个应用录制内容尺寸变化适配：注册 `MediaProjection.Callback.onCapturedContentResize`，被录内容尺寸变化时按新内容尺寸与当前清晰度档位重建编码器并分段保存；新增纯逻辑 `CaptureResizePolicy` 与 `CaptureResizePolicyTest` 8 项；服务把旋转重建泛化为 `startSegmentRebuild(nextConfig)`，重建期间收到的新尺寸在新分段启动后补做校正；首页在投屏授权通过时把清晰度档位一并传给服务。
+
+### Changed
+
+- 单元测试增至 27 个测试类共 259 项（本轮新增 21 项），`:app:testDebugUnitTest`、`:app:assembleDebug` 与 `:app:ktlintCheck` 通过。
+- 前置摄像头画中画与点击动作可视化本轮仍未实现（方案与限制见 README / TODO），设置页无对应开关；通知栏声音按钮仍受系统 3 按钮限制只提供单个声音静音按钮。
+- README / TODO / `docs/MANUAL_VERIFICATION.md`（新增第 27–29 节）与 `docs/ENGINEERING.md` 同步更新。
+
 ## [0.0.2] - 2026-12-30
 
 ### Added
