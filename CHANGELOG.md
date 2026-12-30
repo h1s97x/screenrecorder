@@ -4,7 +4,7 @@ All notable changes to ScreenRecorder will be documented in this file.
 
 The format is based on Keep a Changelog.
 
-## [Unreleased]
+## [0.0.2] - 2026-12-30
 
 ### Added
 
