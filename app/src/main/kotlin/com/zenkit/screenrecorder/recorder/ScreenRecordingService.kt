@@ -641,7 +641,8 @@ class ScreenRecordingService : Service() {
     ): SavedRecording? {
         val stopped = runCatching { currentEngine.stop() == true }.getOrDefault(false)
         val outcome = currentEngine.audioOutcome
-        val warning = if (stopped) audioWarningFor(outcome) else null
+        val adjustments = currentEngine.videoAdjustments
+        val warnings = if (stopped) savedWarningsFor(outcome, adjustments) else emptyList()
         val valid = stopped && file.isFile && file.length() > 0L && durationMs >= MIN_VALID_DURATION_MS
         val saved = if (valid) {
             val saver = (application as ScreenRecorderApplication).container.videoSaver
@@ -665,7 +666,7 @@ class ScreenRecordingService : Service() {
                 sizeBytes = it.sizeBytes,
                 durationMs = it.durationMs,
                 savedAtMs = it.savedAtMs,
-                warning = warning,
+                warnings = warnings,
             )
         }
     }
@@ -801,10 +802,11 @@ class ScreenRecordingService : Service() {
         }
 
         scope.launch {
-            val (saved, warning) = withContext(Dispatchers.IO) {
+            val (saved, warnings) = withContext(Dispatchers.IO) {
                 val stopped = runCatching { currentEngine?.stop() == true }.getOrDefault(false)
                 val outcome = currentEngine?.audioOutcome
-                val audioWarning = if (stopped) audioWarningFor(outcome) else null
+                val adjustments = currentEngine?.videoAdjustments
+                val savedWarnings = if (stopped) savedWarningsFor(outcome, adjustments) else emptyList()
                 val file = currentFile
                 val valid = stopped && file != null && file.isFile && file.length() > 0L &&
                     elapsed >= MIN_VALID_DURATION_MS
@@ -823,7 +825,7 @@ class ScreenRecordingService : Service() {
                     null
                 }
                 runCatching { file?.delete() }
-                result to audioWarning
+                result to savedWarnings
             }
             releaseProjection()
             releaseWakeLock()
@@ -835,7 +837,7 @@ class ScreenRecordingService : Service() {
                     sizeBytes = saved.sizeBytes,
                     durationMs = saved.durationMs,
                     savedAtMs = saved.savedAtMs,
-                    warning = warning,
+                    warnings = warnings,
                 )
                 ScreenRecorderController.update {
                     it.copy(

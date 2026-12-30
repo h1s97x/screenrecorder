@@ -1,8 +1,10 @@
 package com.zenkit.screenrecorder.recorder
 
 import com.zenkit.screenrecorder.data.AudioCaptureOutcome
+import com.zenkit.screenrecorder.domain.recording.VideoAdjustment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecordingWarningTest {
@@ -35,6 +37,28 @@ class RecordingWarningTest {
     @Test
     fun savedRecordingDefaultsToNoWarning() {
         val saved = SavedRecording("a.mp4", "content://x", 1L, 2L, 3L)
-        assertNull(saved.warning)
+        assertTrue(saved.warnings.isEmpty())
+        assertEquals(false, saved.hasWarning(RecordingWarning.AUDIO_FAILED))
+    }
+
+    @Test
+    fun savedWarningsIsEmptyWhenAudioOkAndNoAdjustments() {
+        assertTrue(savedWarningsFor(AudioCaptureOutcome.OK, emptySet()).isEmpty())
+        assertTrue(savedWarningsFor(AudioCaptureOutcome.DISABLED, null).isEmpty())
+    }
+
+    @Test
+    fun savedWarningsIncludeVideoAdjustmentAlone() {
+        val warnings = savedWarningsFor(AudioCaptureOutcome.OK, setOf(VideoAdjustment.SIZE))
+        assertEquals(listOf(RecordingWarning.VIDEO_ADJUSTED), warnings)
+    }
+
+    @Test
+    fun savedWarningsCombineAudioFailureAndVideoAdjustmentInOrder() {
+        val warnings = savedWarningsFor(
+            AudioCaptureOutcome.ENDED_EARLY,
+            setOf(VideoAdjustment.SIZE, VideoAdjustment.FRAME_RATE),
+        )
+        assertEquals(listOf(RecordingWarning.AUDIO_FAILED, RecordingWarning.VIDEO_ADJUSTED), warnings)
     }
 }

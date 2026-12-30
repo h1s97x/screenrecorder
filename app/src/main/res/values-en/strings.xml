@@ -184,6 +184,7 @@
     <string name="saved_meta">%1$s · %2$s · %3$s</string>
     <string name="saved_name">%1$s</string>
     <string name="saved_audio_warning">No audio was captured this time, so a silent video was saved. Check microphone permission or the system audio / microphone switches and try again.</string>
+    <string name="saved_video_warning">The selected quality exceeds this device\'s encoder capabilities, so the unsupported resolution / frame rate / bitrate was lowered automatically for this recording.</string>
 
     <!-- Messages and errors -->
     <string name="snackbar_permission_missing">Please grant the permissions highlighted below before starting</string>

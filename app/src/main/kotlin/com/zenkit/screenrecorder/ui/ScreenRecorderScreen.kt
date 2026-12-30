@@ -907,12 +907,19 @@ private fun SavedCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
             )
-            if (saved.warning == RecordingWarning.AUDIO_FAILED) {
+            saved.warnings.forEach { warning ->
                 Spacer(Modifier.height(10.dp))
-                InfoBanner(
-                    text = stringResource(R.string.saved_audio_warning),
-                    tint = scheme.error,
-                )
+                when (warning) {
+                    RecordingWarning.AUDIO_FAILED -> InfoBanner(
+                        text = stringResource(R.string.saved_audio_warning),
+                        tint = scheme.error,
+                    )
+
+                    RecordingWarning.VIDEO_ADJUSTED -> InfoBanner(
+                        text = stringResource(R.string.saved_video_warning),
+                        tint = scheme.error,
+                    )
+                }
             }
             Spacer(Modifier.height(14.dp))
             Row(

@@ -71,7 +71,7 @@ class ScreenRecorderControllerTest {
             sizeBytes = 1024L,
             durationMs = 5_000L,
             savedAtMs = 1_700_000_000_000L,
-            warning = RecordingWarning.AUDIO_FAILED,
+            warnings = listOf(RecordingWarning.AUDIO_FAILED),
         )
         ScreenRecorderController.update {
             it.copy(status = RecordingStatus.SAVING, elapsedMs = 300L, saved = saved, error = RecordingError.SAVE_FAILED)
@@ -171,7 +171,7 @@ class ScreenRecorderControllerTest {
     }
 
     @Test
-    fun savedRecordingWarningDefaultsToNull() {
+    fun savedRecordingWarningDefaultsToEmpty() {
         val saved = SavedRecording(
             fileName = "录屏_20260101_120000.mp4",
             uri = "content://media/1",
@@ -179,6 +179,7 @@ class ScreenRecorderControllerTest {
             durationMs = 0L,
             savedAtMs = 0L,
         )
-        assertNull(saved.warning)
+        assertTrue(saved.warnings.isEmpty())
+        assertFalse(saved.hasWarning(RecordingWarning.VIDEO_ADJUSTED))
     }
 }

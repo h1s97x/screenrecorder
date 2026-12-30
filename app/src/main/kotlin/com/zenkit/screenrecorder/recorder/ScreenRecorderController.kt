@@ -1,6 +1,7 @@
 package com.zenkit.screenrecorder.recorder
 
 import com.zenkit.screenrecorder.data.AudioCaptureOutcome
+import com.zenkit.screenrecorder.domain.recording.VideoAdjustment
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,8 +11,8 @@ enum class RecordingStatus { IDLE, RECORDING, PAUSED, SAVING }
 
 enum class RecordingError { START_FAILED, TOO_SHORT, SAVE_FAILED, RESTART_FAILED, INTERRUPTED }
 
-/** 保存成功但需要提醒用户的问题，例如音轨未能采集导致无声。 */
-enum class RecordingWarning { AUDIO_FAILED }
+/** 保存成功但需要提醒用户的问题，例如音轨未能采集导致无声、画质被编码器自动降档。 */
+enum class RecordingWarning { AUDIO_FAILED, VIDEO_ADJUSTED }
 
 /** 已保存到相册的一条录屏。 */
 data class SavedRecording(
@@ -20,13 +21,21 @@ data class SavedRecording(
     val sizeBytes: Long,
     val durationMs: Long,
     val savedAtMs: Long,
-    val warning: RecordingWarning? = null,
-)
+    val warnings: List<RecordingWarning> = emptyList(),
+) {
+    fun hasWarning(warning: RecordingWarning): Boolean = warning in warnings
+}
 
 /** 由音轨采集结果推导保存后的提醒；未请求声音或采集正常时为 null。 */
 fun audioWarningFor(outcome: AudioCaptureOutcome?): RecordingWarning? = when (outcome) {
     AudioCaptureOutcome.FAILED_START, AudioCaptureOutcome.ENDED_EARLY -> RecordingWarning.AUDIO_FAILED
     AudioCaptureOutcome.DISABLED, AudioCaptureOutcome.OK, null -> null
+}
+
+/** 汇总一次保存需要展示的全部提醒（音频降级 + 画质自动降档），顺序固定、去重。 */
+fun savedWarningsFor(outcome: AudioCaptureOutcome?, adjustments: Set<VideoAdjustment>?): List<RecordingWarning> = buildList {
+    audioWarningFor(outcome)?.let(::add)
+    if (!adjustments.isNullOrEmpty()) add(RecordingWarning.VIDEO_ADJUSTED)
 }
 
 data class ScreenRecorderUiState(
