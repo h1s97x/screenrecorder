@@ -191,6 +191,7 @@
     <string name="error_too_short">Recording was too short (under 1 second) and was not saved</string>
     <string name="error_save_failed">Failed to save recording. Please try again.</string>
     <string name="error_restart_failed">Failed to restart recording after rotation. Recording has ended; the segment before rotation was saved when possible.</string>
+    <string name="error_recording_interrupted">The previous recording ended unexpectedly (the process was reclaimed). The unfinished video was cleaned up; please record again.</string>
     <string name="snackbar_share_failed">No app available to share</string>
     <string name="snackbar_saved">Saved: %1$s</string>
     <string name="snackbar_countdown_cancelled">Recording cancelled</string>

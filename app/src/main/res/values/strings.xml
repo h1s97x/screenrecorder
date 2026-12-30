@@ -191,6 +191,7 @@
     <string name="error_too_short">录制时间太短（不足 1 秒），未保存</string>
     <string name="error_save_failed">保存录屏失败，请重试</string>
     <string name="error_restart_failed">旋转后重新开始录制失败，本次录制已结束，旋转前的分段已尽量保存</string>
+    <string name="error_recording_interrupted">上次录屏未正常结束（进程被系统回收），未完成的视频已清理，请重新录制</string>
     <string name="snackbar_share_failed">没有可用的分享应用</string>
     <string name="snackbar_saved">已保存：%1$s</string>
     <string name="snackbar_countdown_cancelled">已取消录屏</string>

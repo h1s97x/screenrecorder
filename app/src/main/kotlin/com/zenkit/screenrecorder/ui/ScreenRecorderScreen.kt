@@ -221,6 +221,7 @@ fun ScreenRecorderRoute(
             RecordingError.TOO_SHORT -> R.string.error_too_short
             RecordingError.SAVE_FAILED -> R.string.error_save_failed
             RecordingError.RESTART_FAILED -> R.string.error_restart_failed
+            RecordingError.INTERRUPTED -> R.string.error_recording_interrupted
         }
         showMessage(context.getString(message))
         viewModel.consumeError()
