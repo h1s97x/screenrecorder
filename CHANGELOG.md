@@ -4,6 +4,19 @@ All notable changes to ScreenRecorder will be documented in this file.
 
 The format is based on Keep a Changelog.
 
+## [0.0.6] - 2027-01-01
+
+### Added
+
+- CNB 流水线补齐：`main.push` 的 `build-and-test` 与新增的 `main.pull_request` 的 `pull-request-check` 均运行 `:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug`；PR 作业不引用密钥、不同步 GitHub，`sync-to-github` 仍只在 `main.push` 执行。
+- Kover 覆盖率（插件 0.9.11，Apache-2.0，未新增运行时依赖）与行覆盖率门槛：`app/build.gradle.kts` 为 debug 变体配置 `minBound(7)`，`:app:koverVerifyDebug` 纳入推送与 PR 两条作业。
+- README 新增「CI 与覆盖率」章节；`docs/ENGINEERING.md` 同步流水线、门槛与分包未覆盖说明；`TODO.md` 同步已完成与未验证项。
+
+### Changed
+
+- 重新采集 debug 变体 JVM 单测（32 个测试类 306 项）覆盖率基线：行 645 / 5638（11.44%）、指令 4988 / 48827（10.22%）、分支 451 / 2928（15.40%）、方法 203 / 704（28.84%）、类 87 / 181（48.07%）；门槛 7% 按行覆盖率基线留约 4.4 个百分点余量。
+- 本轮仅工程化与文档调整，未改业务代码。
+
 ## [0.0.5] - 2026-12-31
 
 ### Added
