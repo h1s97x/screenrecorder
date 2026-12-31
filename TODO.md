@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- [x] CNB 流水线补齐：`main.push` 的 `build-and-test` 与新增的 `main.pull_request` 的 `pull-request-check` 均运行 `:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug`；PR 作业不引用密钥、不同步 GitHub，`sync-to-github` 仍只在 `main.push` 执行。
+- [x] Kover 行覆盖率门槛与基线重采：`app/build.gradle.kts` 为 debug 变体配置 `minBound(7)`（基线 11.44%，645 / 5638 行，留约 4.4 个百分点余量），`:app:koverVerifyDebug` 纳入 CI（本地已验证门槛调至 99 时任务报 `Rule 'line-coverage' violated` 失败）；重新采集 debug 变体 JVM 单测（32 个测试类 306 项）覆盖率：行 645 / 5638、指令 4988 / 48827（10.22%）、分支 451 / 2928（15.40%）、方法 203 / 704（28.84%）、类 87 / 181（48.07%）；README 新增「CI 与覆盖率」章节，`docs/ENGINEERING.md` 更新流水线、门槛与分包未覆盖说明。
 - [x] 「我的录屏」首尾裁剪另存副本：新增纯逻辑 `VideoTrimPolicy`（`TrimRange` / `TrimValidation`：区间校验、边界收敛到至少 1 秒、`_裁剪.mp4` 副本命名）与 `AndroidVideoTrimmer`（`MediaExtractor` 起点 `SEEK_TO_PREVIOUS_SYNC` 对齐关键帧 + `MediaMuxer` 重封装视频 / 音频样本，不转码，临时文件放 cacheDir 并经 `AndroidMediaStoreVideoSaver` 存入相册，失败 / 取消清理临时文件）；`RecordingLibraryAdmin` 新增 `trim`；`RecorderViewModel.trimRecording` 校验区间、按 `RecordingNaming.uniqueName` 生成不重名副本名、成功后刷新列表并回调结果；录屏库卡片新增「裁剪」胶囊与 `TrimDialog`（`RangeSlider` 选起止、显示裁剪后时长、至少 1 秒才可确认）；新增 `VideoTrimPolicyTest` 8 项与 `RecorderViewModelTest` 裁剪 6 项。
 - [x] 「我的录屏」按文件名搜索与排序：新增纯逻辑 `LibraryQuery` / `LibrarySortOrder` / `LibraryQueryPolicy`（关键词不区分大小写过滤文件名；最新 / 最早 / 名称 / 大小 / 时长五种排序，均带明确并列兜底）；`LibraryUiState` 增加 `queryKeyword` 与 `sortOrder` 并在刷新后保留，新增 `setLibraryKeyword` / `setLibrarySort`；录屏库顶部新增搜索框（带清除按钮、命中计数与无结果空态）与排序胶囊，非默认排序时改为单段平铺列表；新增 `AppIcon.SEARCH` / `AppIcon.TRIM`；新增 `LibraryQueryTest` 8 项与 `RecorderViewModelTest` 1 项。
 - [x] 音频打断自动暂停：新增纯逻辑 `AudioInterruptionPolicy`（麦克风被系统静音且开启麦克风录制、或 `ACTION_AUDIO_BECOMING_NOISY` 耳机拔出时，仅录制中、未暂停、有音频且设置开启才自动暂停；麦克风解除静音只恢复由麦克风静音触发的暂停）；服务动态注册耳机拔出广播与 Android 10+ `AudioManager.AudioRecordingCallback`（`onRecordingConfigChanged` 判定 `isClientSilenced` 且音源为麦克风），暂停 / 恢复复用现有引擎 `pause` / `resume` 并与手动 / 息屏暂停状态分离，停止 / 销毁时注销；设置新增 `interruptionPause`（默认开，键 `interruption_pause`）与「其他」分组开关；新增 `AudioInterruptionPolicyTest` 5 项，`RecordingSettingsCodecTest` 与 `RecorderViewModelTest` 各补 1 项。
@@ -83,6 +85,7 @@
 - 音频降级警示条在真实无声录制时的三种文案展示：未授予录音权限（拒绝权限后开始录制）、声音通道被占用 / 音源不支持、录制中途声音中断。
 - 编码器能力预检与自动降档：低端机或高分辨率 + 高帧率组合下启动后实际录制尺寸 / 帧率 / 码率回退到编码器支持范围内且能正常录制，保存卡片出现「画质已自动调整」警示条；编码器能力齐全的设备上所选参数保持原样、不出现警示条。
 - 录制中切换画质：录制 / 暂停中修改清晰度（升档与降档）、帧率、码率后旧分段自动保存并按新参数启动新分段、成片尺寸与所选档位一致无拉伸、无变化档位不产生多余分段、重建空档期连续切换只按最后一次选择补做一次重建、与旋转 / Android 14+ 内容尺寸变化叠加的时序、重建期间停止保存的行为、新分段启动失败时保留已保存分段并提示。
+- CNB 流水线：新增的 `main.pull_request` 的 `pull-request-check` 与 Kover 覆盖率门槛任务尚未在 CNB 上实际触发（本地已验证单测、构建、ktlint、Kover 报告与 `koverVerifyDebug` 门槛通过 / 失败两条路径）；`.cnb.yml` 的 PR 触发配置需推送后由 PR 实测确认。
 - 音频打断自动暂停：设置页「其他」开关显示与持久化；录制中来电 / 语音助手 / 其他应用占用麦克风时自动暂停且计时冻结、麦克风恢复后自动继续；拔出耳机自动暂停、重新插入后不自动恢复；关闭设置或不开启麦克风录制时不受影响；已手动 / 息屏暂停时不被打断覆盖；暂停中被系统打断再解除后不误恢复；停止 / 销毁后监听已注销。
 - 「我的录屏」搜索与排序：搜索框输入过滤（不区分大小写）、清除按钮、命中计数与无结果空态、全选 / 删除基于过滤结果、刷新后保留关键词与排序；五种排序（最新 / 最早 / 名称 / 大小 / 时长）与并列兜底、非默认排序平铺展示、默认排序恢复按日分组；英文界面文案。
 - 「我的录屏」首尾裁剪：卡片「裁剪」胶囊显示条件（时长 ≥ 1 秒）、RangeSlider 拖动与边界收敛、不足 1 秒禁用确认、裁剪后时长提示、确认后另存 `_裁剪.mp4` 副本（重名自动追加序号）、原文件不变、起点对齐最近关键帧的误差、音频轨与原片音画同步、裁剪副本可正常播放 / 分享 / 重命名 / 删除、失败（无视频轨 / 损坏文件）提示「裁剪失败，请重试」且不残留临时文件、裁剪进行中退出页面或取消的清理。
